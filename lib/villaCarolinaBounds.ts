@@ -1,31 +1,29 @@
 /**
- * Exact street-traced perimeter for Sector Villa Carolina (Riomar, Barranquilla, Colombia),
- * aligned to the user's reference map contour:
- * - North border: trimmed cleanly along the northern residential edge (~11.0252–11.0255,
- *   right along the "Sector Villa Carolina" label and below Termoflores)
- * - West / Northwest: follows Calle 96 from Carrera 65 up to Carrera 72B, enclosing
- *   Parque Karla González and the western residential blocks
- * - East / Southeast: cleanly covers La Floresta and El Limoncito without invading
- *   neighboring industrial or outer zones
- * - South: follows Carrera 65 enclosing Parque del Tivoly / Parques del Tivoly
+ * Exact pixel-calibrated perimeter for Sector Villa Carolina (Riomar, Barranquilla, Colombia),
+ * matching the reference contour faithfully vertex-by-vertex:
+ * - West / Southwest: solid green contour along Calle 96 from Carrera 65 to Carrera 72B
+ * - North: straight top edge just above "Sector Villa Carolina" (below Termoflores)
+ * - East / Southeast: exact original right contour via La Floresta, Calle 87 / Carrera 75
+ *   down to Calle 87 / Carrera 65
+ * - South: straight Carrera 65 corridor closing back to Calle 96
  */
 export const VILLA_CAROLINA_POLYGON: [number, number][] = [
-  [11.01915, -74.8207], // Suroeste: Calle 96 con Carrera 65
-  [11.02265, -74.81955], // Oeste: Costado occidental de Calle 96 (Parque Karla González)
-  [11.02555, -74.81685], // Noroeste: Calle 96 con Carrera 72B (debajo de Termoflores)
-  [11.02545, -74.813], // Norte: Franja superior alineada con "Sector Villa Carolina"
-  [11.0252, -74.80945], // Noreste: Borde norte de La Floresta
-  [11.02235, -74.80885], // Este: Borde oriental cubriendo La Floresta
-  [11.01915, -74.8098], // Sureste-Este: Cubriendo El Limoncito (Calle 87 / Calle 86)
-  [11.01725, -74.81255], // Sureste: Carrera 65 con Calle 87 / Carrera 70 (Parque del Tivoly)
+  [11.019, -74.82068], // Suroeste: Calle 96 con Carrera 65
+  [11.0227, -74.81922], // Oeste: Quiebre occidental sobre Calle 96
+  [11.0256, -74.81663], // Noroeste: Esquina superior izquierda (Calle 96 / Carrera 72B)
+  [11.02534, -74.81034], // Noreste-Norte: Esquina superior derecha sobre "Sector Villa Carolina"
+  [11.02451, -74.80971], // Noreste: Chaflán superior derecho hacia La Floresta
+  [11.02255, -74.80995], // Este: Borde oriental (La Floresta)
+  [11.02145, -74.81155], // Sureste-Este: Quiebre Calle 87 con Carrera 75
+  [11.01745, -74.8133], // Sureste: Calle 87 con Carrera 65
 ];
 
 /** Synchronized bounding box derived directly from VILLA_CAROLINA_POLYGON for Overpass queries */
 export const VILLA_CAROLINA_BBOX = {
-  south: 11.017,
+  south: 11.0172,
   west: -74.821,
-  north: 11.0258,
-  east: -74.8085,
+  north: 11.0259,
+  east: -74.8094,
 } as const;
 
 /** Outer ring used with VILLA_CAROLINA_POLYGON as a hole for a subtle exterior mask */
@@ -36,13 +34,13 @@ export const WORLD_MASK_RING: [number, number][] = [
   [-90, -180],
 ];
 
-/** Label anchor along the northern perimeter of Villa Carolina */
-export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.02545, -74.8132];
+/** Label anchor positioned cleanly along the upper border of Sector Villa Carolina */
+export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.0251, -74.8135];
 
-/** Comfortable panning limits (~550 m margin around the Villa Carolina perimeter) */
+/** Comfortable panning limits (~500 m margin around the Sector Villa Carolina perimeter) */
 export const VILLA_CAROLINA_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [11.012, -74.8265],
-  [11.0305, -74.803],
+  [11.0125, -74.826],
+  [11.0305, -74.8045],
 ];
 
 /**
