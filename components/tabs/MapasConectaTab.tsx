@@ -55,6 +55,24 @@ const LANDMARKS: { label: string; point: LatLngPoint }[] = [
 type PickingTarget = "report" | "route_origin" | "route_destination" | null;
 type StatusFilter = "activos" | "revision" | "resueltos";
 
+const STORAGE_BUCKET = "villaconecta-media";
+
+function extractStoragePathFromUrl(
+  imageUrl: string | null | undefined
+): string | null {
+  if (!imageUrl) return null;
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = imageUrl.slice(idx + marker.length).split("?")[0];
+  if (!rawPath) return null;
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
+
 export function MapasConectaTab() {
   const { user, profile, openAuthModal, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -115,6 +133,9 @@ export function MapasConectaTab() {
 
   // Action feedback
   const [busyAction, setBusyAction] = useState(false);
+  const [confirmDeleteReport, setConfirmDeleteReport] =
+    useState<MapReport | null>(null);
+  const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -693,6 +714,47 @@ export function MapasConectaTab() {
       if (status === "rejected") setSelectedReportId(null);
       triggerReload();
     } finally {
+      setBusyAction(false);
+    }
+  };
+
+  // Admin delete map point permanently (+ cleanup Storage photos if present)
+  const handleDeleteReport = async (report: MapReport) => {
+    if (!isAdmin || !report.id) return;
+    setDeletingReportId(report.id);
+    setBusyAction(true);
+
+    try {
+      const { error: deleteErr } = await supabase
+        .from("map_reports")
+        .delete()
+        .eq("id", report.id);
+
+      if (deleteErr) {
+        showToast(`No se pudo eliminar el punto: ${deleteErr.message}`);
+        return;
+      }
+
+      const pathsToRemove = [
+        extractStoragePathFromUrl(report.image_url),
+        extractStoragePathFromUrl(report.resolved_image_url),
+      ].filter((p): p is string => Boolean(p));
+
+      if (pathsToRemove.length > 0) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove(pathsToRemove)
+          .catch(() => undefined);
+      }
+
+      setReports((prev) => prev.filter((r) => r.id !== report.id));
+      setVotes((prev) => prev.filter((v) => v.report_id !== report.id));
+      setSelectedReportId((prev) => (prev === report.id ? null : prev));
+      setConfirmDeleteReport(null);
+      showToast("Punto eliminado");
+      triggerReload();
+    } finally {
+      setDeletingReportId(null);
       setBusyAction(false);
     }
   };
@@ -1661,6 +1723,20 @@ export function MapasConectaTab() {
               )}
             </div>
           )}
+
+          {/* Admin permanent delete button inside pin detail card */}
+          {isAdmin && (
+            <div className="pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={busyAction || deletingReportId === selectedReport.id}
+                onClick={() => setConfirmDeleteReport(selectedReport)}
+                className="w-full rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2.5 px-3 text-xs font-extrabold transition cursor-pointer"
+              >
+                🗑️ Eliminar punto
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-3xl bg-white border border-slate-200/90 p-4 text-center space-y-1">
@@ -1675,6 +1751,152 @@ export function MapasConectaTab() {
             Los pines aprobados muestran un ícono verde ✓ en su esquina superior
             derecha.
           </p>
+        </div>
+      )}
+
+      {/* Compact report cards list below the map */}
+      {visibleReports.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h4 className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+              Puntos en esta vista ({visibleReports.length})
+            </h4>
+          </div>
+          <div className="space-y-2">
+            {visibleReports.map((rep) => {
+              const isSelected = selectedReport?.id === rep.id;
+              const typeIcon =
+                rep.report_type === "light_outage"
+                  ? "💡"
+                  : rep.report_type === "trash_can"
+                    ? "🗑️"
+                    : "🧱";
+
+              return (
+                <div
+                  key={rep.id}
+                  className={`rounded-2xl bg-white border p-3 shadow-xs transition flex items-center justify-between gap-2.5 ${
+                    isSelected
+                      ? "border-[#18A878] ring-2 ring-[#18A878]/15"
+                      : "border-slate-200/90 hover:border-slate-300"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedOsmBinId(null);
+                      setSelectedReportId(rep.id);
+                      setFocusPoint({ lat: rep.lat, lng: rep.lng });
+                      setFocusPointNonce((n) => n + 1);
+                    }}
+                    className="flex-1 min-w-0 text-left flex items-start gap-2.5 cursor-pointer"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-sm shrink-0 mt-0.5"
+                    >
+                      {typeIcon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {rep.status === "approved" && (
+                          <span className="rounded-full bg-[#18A878]/15 text-[#12855F] px-2 py-0.2 text-[9px] font-extrabold">
+                            ✓ Aprobado
+                          </span>
+                        )}
+                        {rep.status === "pending_review" && (
+                          <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.2 text-[9px] font-extrabold">
+                            ⏳ En revisión
+                          </span>
+                        )}
+                        {rep.status === "resolved" && (
+                          <span className="rounded-full bg-slate-200 text-slate-700 px-2 py-0.2 text-[9px] font-extrabold">
+                            ✔ Resuelto
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-extrabold text-[#0B1C38] truncate mt-0.5">
+                        {rep.title}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">
+                        {rep.lat.toFixed(5)}, {rep.lng.toFixed(5)}
+                      </p>
+                    </div>
+                  </button>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={busyAction || deletingReportId === rep.id}
+                      onClick={() => setConfirmDeleteReport(rep)}
+                      className="shrink-0 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 px-2.5 py-2 text-[11px] font-extrabold transition cursor-pointer"
+                    >
+                      🗑️ Eliminar punto
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Admin Confirm Delete Point Modal */}
+      {isAdmin && confirmDeleteReport && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0B1C38]/75 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-report-title"
+          onClick={() =>
+            deletingReportId !== confirmDeleteReport.id &&
+            setConfirmDeleteReport(null)
+          }
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border border-red-200 p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1.5">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-2xl">
+                🗑️
+              </div>
+              <h3
+                id="confirm-delete-report-title"
+                className="text-base font-extrabold text-[#0B1C38]"
+              >
+                ¿Seguro que deseas eliminar este punto del mapa?
+              </h3>
+              <p className="text-xs font-bold text-red-700 line-clamp-2">
+                &ldquo;{confirmDeleteReport.title}&rdquo;
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Se borrará permanentemente del mapa, de la lista y sus fotos
+                asociadas.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={deletingReportId === confirmDeleteReport.id}
+                onClick={() => setConfirmDeleteReport(null)}
+                className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingReportId === confirmDeleteReport.id}
+                onClick={() => void handleDeleteReport(confirmDeleteReport)}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white py-2.5 text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {deletingReportId === confirmDeleteReport.id
+                  ? "Eliminando..."
+                  : "Sí, eliminar"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
