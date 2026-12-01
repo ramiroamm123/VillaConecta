@@ -155,6 +155,22 @@ function normalizeCategory(value: string | null | undefined): NewsCategory {
   return "general";
 }
 
+function extractStoragePathFromUrl(
+  imageUrl: string | null | undefined
+): string | null {
+  if (!imageUrl) return null;
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = imageUrl.slice(idx + marker.length).split("?")[0];
+  if (!rawPath) return null;
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
+
 export function VillaNoticiasTab() {
   const { session, user, profile, openAuthModal } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -187,6 +203,10 @@ export function VillaNoticiasTab() {
     Record<string, boolean>
   >({});
   const [moderatingId, setModeratingId] = useState<string | null>(null);
+  const [confirmDeletePost, setConfirmDeletePost] = useState<NewsPost | null>(
+    null
+  );
+  const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
 
   // Submit / Edit form modal state
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -742,6 +762,53 @@ export function VillaNoticiasTab() {
     }
   };
 
+  const handleDeleteNews = async (post: NewsPost) => {
+    if (!isAdmin || !post.id) return;
+    setDeletingPostId(post.id);
+
+    try {
+      const { error: deleteErr } = await supabase
+        .from("news_posts")
+        .delete()
+        .eq("id", post.id);
+
+      if (deleteErr) {
+        showToast(
+          `No se pudo eliminar el evento: ${deleteErr.message}`,
+          true
+        );
+        return;
+      }
+
+      // Attempt to clean up uploaded image in Supabase Storage if applicable
+      const storagePath = extractStoragePathFromUrl(post.image_url);
+      if (storagePath) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([storagePath])
+          .catch(() => undefined);
+      }
+
+      setApprovedPosts((prev) => prev.filter((p) => p.id !== post.id));
+      setPendingPosts((prev) => prev.filter((p) => p.id !== post.id));
+      setMySubmissions((prev) => prev.filter((p) => p.id !== post.id));
+      if (activePopupPost?.id === post.id) {
+        setActivePopupPost(null);
+        setPopupVisible(false);
+      }
+      setConfirmDeletePost(null);
+      if (editingPost?.id === post.id) {
+        setShowSubmitModal(false);
+        setEditingPost(null);
+      }
+
+      showToast("Evento eliminado");
+      triggerReload();
+    } finally {
+      setDeletingPostId(null);
+    }
+  };
+
   const renderTemporalBadge = (status: TemporalStatus) => {
     if (status === "en_curso") {
       return (
@@ -1013,18 +1080,28 @@ export function VillaNoticiasTab() {
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] text-slate-400 font-medium">
                       {formatDateTimeEs(post.created_at)}
                     </span>
                     {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(post)}
-                        className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2 py-0.5 text-[10px] font-bold transition cursor-pointer"
-                      >
-                        ✏️ Editar
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(post)}
+                          className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2 py-0.5 text-[10px] font-bold transition cursor-pointer"
+                        >
+                          ✏️ Editar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingPostId === post.id}
+                          onClick={() => setConfirmDeletePost(post)}
+                          className="rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2 py-0.5 text-[10px] font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                          🗑️ Eliminar
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -1742,7 +1819,79 @@ export function VillaNoticiasTab() {
                         : "Enviar a aprobación"}
                 </button>
               </div>
+
+              {isAdmin && editingPost && (
+                <div className="pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={submitting || deletingPostId === editingPost.id}
+                    onClick={() => setConfirmDeletePost(editingPost)}
+                    className="w-full rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2.5 px-4 text-xs font-extrabold transition cursor-pointer"
+                  >
+                    🗑️ Eliminar evento
+                  </button>
+                </div>
+              )}
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN CONFIRM DELETE EVENT MODAL */}
+      {isAdmin && confirmDeletePost && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0B1C38]/75 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-news-title"
+          onClick={() =>
+            deletingPostId !== confirmDeletePost.id &&
+            setConfirmDeletePost(null)
+          }
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border border-red-200 p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1.5">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-2xl">
+                🗑️
+              </div>
+              <h3
+                id="confirm-delete-news-title"
+                className="text-base font-extrabold text-[#0B1C38]"
+              >
+                ¿Estás seguro de eliminar este evento permanentemente?
+              </h3>
+              <p className="text-xs font-bold text-red-700 line-clamp-2">
+                &ldquo;{confirmDeletePost.title}&rdquo;
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Esta acción eliminará la publicación y su imagen de
+                VillaNoticias.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={deletingPostId === confirmDeletePost.id}
+                onClick={() => setConfirmDeletePost(null)}
+                className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingPostId === confirmDeletePost.id}
+                onClick={() => void handleDeleteNews(confirmDeletePost)}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white py-2.5 text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                {deletingPostId === confirmDeletePost.id
+                  ? "Eliminando..."
+                  : "Sí, eliminar"}
+              </button>
+            </div>
           </div>
         </div>
       )}
