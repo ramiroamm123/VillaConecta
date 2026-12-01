@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Circular dark navy background for crisp contrast on light and dark browser tabs -->
+  <circle cx="32" cy="32" r="30" fill="#0B172A" stroke="#18A878" stroke-width="2.5" />
+
+  <!-- VillaConecta house roof & chimney (white for high contrast on dark circle) -->
+  <path
+    d="M11 29 L32 13 L53 29"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="4.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M17 19 V43 L31 35"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Emerald green location pin -->
+  <path
+    d="M23.5 34.5 C23.5 27.5 27.2 22.8 32 22.8 C36.8 22.8 40.5 27.5 40.5 34.5 C40.5 40.5 36.2 46 32 50 C27.8 46 23.5 40.5 23.5 34.5 Z"
+    fill="none"
+    stroke="#18A878"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Signal / connection nodes (emerald) -->
+  <path
+    d="M32 34.5 L42.5 46 L50 37"
+    fill="none"
+    stroke="#18A878"
+    stroke-width="3.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="32" cy="34.5" r="4.2" fill="#FFFFFF" />
+  <circle cx="42.5" cy="46" r="4.2" fill="#18A878" />
+  <circle cx="50" cy="37" r="4.2" fill="#18A878" />
+</svg>
