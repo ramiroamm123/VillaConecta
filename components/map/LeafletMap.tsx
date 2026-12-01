@@ -52,12 +52,12 @@ function escapeHtml(value: string): string {
 }
 
 function createReportIcon(report: MapReport, selected: boolean): L.DivIcon {
-  const emoji =
+  const svgIcon =
     report.report_type === "light_outage"
-      ? "💡"
+      ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0B1C38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V7a3 3 0 0 1 3-3h5.5"/><path d="M3.5 21h5"/><path d="M13 4h5.5a1.5 1.5 0 0 1 1.5 1.5V7h-7V4Z"/><path d="M16.5 10v2.5"/><path d="M13.2 9.5l-1.2 2"/><path d="M19.8 9.5l1.2 2"/></svg>`
       : report.report_type === "trash_can"
-        ? "♻️"
-        : "🧱";
+        ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#12855F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-14"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`
+        : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="15" width="8" height="4.5" rx="0.8"/><rect x="13" y="15.5" width="8.5" height="4" rx="0.8"/><path d="M6 15l1.5-4.5 6.5 1.2L12.5 15"/><path d="M14 11.5l3.5-3 3.5 3.5-2.5 3.5"/><path d="M10.5 7.5l2.5-2.5 2 1.8"/></svg>`;
 
   const borderColor =
     report.status === "approved"
@@ -89,8 +89,8 @@ function createReportIcon(report: MapReport, selected: boolean): L.DivIcon {
         : `<span title="Resuelto" style="position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:9999px;background:#475569;color:#ffffff;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;line-height:1;">✔</span>`;
 
   const html = `
-    <div style="position:relative;width:36px;height:36px;border-radius:12px;background:${bgColor};border:2px ${borderStyle} ${borderColor};display:flex;align-items:center;justify-content:center;font-size:17px;${ring}transition:transform 0.15s ease;">
-      <span>${emoji}</span>
+    <div style="position:relative;width:36px;height:36px;border-radius:12px;background:${bgColor};border:2px ${borderStyle} ${borderColor};display:flex;align-items:center;justify-content:center;${ring}transition:transform 0.15s ease;">
+      ${svgIcon}
       ${badgeHtml}
     </div>
   `;
@@ -118,8 +118,8 @@ function createOsmTrashCanIcon(selected: boolean): L.DivIcon {
     : "box-shadow: 0 3px 10px rgba(11,28,56,0.28);";
 
   const html = `
-    <div style="position:relative;width:34px;height:34px;border-radius:9999px;background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);border:2.5px solid #0B1C38;display:flex;align-items:center;justify-content:center;font-size:16px;${ring}transition:transform 0.15s ease;">
-      <span style="filter:drop-shadow(0 1px 1px rgba(0,0,0,0.25));">🗑️</span>
+    <div style="position:relative;width:34px;height:34px;border-radius:9999px;background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);border:2.5px solid #0B1C38;display:flex;align-items:center;justify-content:center;${ring}transition:transform 0.15s ease;">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-14"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
       <span title="OpenStreetMap" style="position:absolute;bottom:-5px;right:-6px;padding:1px 4px;border-radius:9999px;background:#0B1C38;color:#34d399;font-size:7px;font-weight:900;letter-spacing:0.03em;border:1.5px solid #ffffff;line-height:1;">OSM</span>
     </div>
   `;

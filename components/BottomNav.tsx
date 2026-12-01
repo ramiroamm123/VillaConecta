@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from "@/components/AuthProvider";
+import { CommunityChatIcon } from "@/components/icons/VillaIcons";
 
 export type AppTab = "mapas" | "chat" | "noticias" | "beneficios";
 
@@ -10,12 +10,9 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
-  const { user } = useAuth();
-
   const items: {
     id: AppTab;
     label: string;
-    badge?: string;
     icon: (active: boolean) => React.ReactNode;
   }[] = [
     {
@@ -39,19 +36,11 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
     {
       id: "chat",
       label: "VeciConecta",
-      badge: user ? undefined : "🔒",
       icon: (active) => (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={active ? 2.2 : 1.9}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <CommunityChatIcon
           className="w-5 h-5"
-        >
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
-        </svg>
+          strokeWidth={active ? 2.2 : 1.9}
+        />
       ),
     },
     {
@@ -119,17 +108,7 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
               {active && (
                 <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#18A878]" />
               )}
-              <div className="relative">
-                {item.icon(active)}
-                {item.badge && (
-                  <span
-                    className="absolute -top-1 -right-2.5 text-[9px] leading-none"
-                    aria-hidden="true"
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </div>
+              <div className="relative">{item.icon(active)}</div>
               <span className="text-[10px] sm:text-[11px] leading-none tracking-tight truncate max-w-full px-0.5">
                 {item.label}
               </span>

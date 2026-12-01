@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useAuth } from "@/components/AuthProvider";
+import { SignalOffIcon, SirenBeaconIcon } from "@/components/icons/VillaIcons";
 
 interface TopBarProps {
   isOffline: boolean;
@@ -62,7 +63,7 @@ export function TopBar({
             aria-label="Abrir modo Sin señal para apagones"
             className="inline-flex items-center gap-1 rounded-full bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-950 border border-amber-300/80 px-2 sm:px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold shadow-xs transition cursor-pointer"
           >
-            <span aria-hidden="true">⚡</span>
+            <SignalOffIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Sin señal</span>
           </button>
 
@@ -72,7 +73,7 @@ export function TopBar({
             aria-label="Llamar al Cuadrante policial y compartir GPS"
             className="inline-flex items-center gap-1 rounded-full bg-red-600 hover:bg-red-700 active:scale-95 text-white px-2 sm:px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold shadow-sm transition cursor-pointer"
           >
-            <span aria-hidden="true">🚨</span>
+            <SirenBeaconIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Cuadrante</span>
           </button>
 

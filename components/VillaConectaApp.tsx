@@ -14,6 +14,7 @@ import {
   MicroTourPopover,
   hasSeenMicroTour,
 } from "@/components/MicroTourPopover";
+import { SignalOffIcon } from "@/components/icons/VillaIcons";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -263,9 +264,12 @@ function VillaConectaShell() {
             role="status"
             className="mb-3 rounded-2xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xs"
           >
-            <p className="text-xs font-semibold text-amber-950">
-              ⚡ Sin conexión a internet. El mapa de emergencia está disponible
-              offline.
+            <p className="text-xs font-semibold text-amber-950 flex items-center gap-1.5">
+              <SignalOffIcon className="w-4 h-4 shrink-0 text-amber-800" />
+              <span>
+                Sin conexión a internet. El mapa de emergencia está disponible
+                offline.
+              </span>
             </p>
             <button
               type="button"
