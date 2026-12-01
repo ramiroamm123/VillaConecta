@@ -710,31 +710,29 @@ export function AuthModal() {
               )}
 
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-extrabold text-[#0B1C38] truncate">
-                    {displayName}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span className="text-sm font-extrabold text-[#0B1C38] truncate">
+                      {displayName}
+                    </span>
+                    {isAdmin && (
+                      <span className="rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-extrabold shrink-0">
+                        [Admin]
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs font-extrabold text-[#0B1C38] shrink-0">
+                    ⭐ {userPoints} pts
                   </span>
-                  {isAdmin ? (
-                    <span className="rounded-full bg-[#0B1C38] text-white px-2.5 py-0.5 text-[10px] font-extrabold shrink-0">
-                      [Admin]
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-[#18A878]/15 text-[#12855F] px-2.5 py-0.5 text-[10px] font-bold shrink-0">
-                      Vecino registrado
-                    </span>
-                  )}
                 </div>
 
-                {/* Neighbor Gamification Role Badge */}
-                <div className="flex items-center justify-between gap-2 flex-wrap">
+                {/* Single active Neighbor Role Badge */}
+                <div className="flex items-center gap-2 flex-wrap">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${neighborRank.badgeClass}`}
                   >
                     <span aria-hidden="true">{neighborRank.emoji}</span>
                     <span>{neighborRank.label}</span>
-                  </span>
-                  <span className="text-xs font-extrabold text-[#0B1C38]">
-                    ⭐ {userPoints} pts
                   </span>
                 </div>
 

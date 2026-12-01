@@ -130,18 +130,21 @@ export function getNeighborRank(rawPoints?: number | null): NeighborRankInfo {
 }
 
 /**
- * Resolves the neighbor rank using `neighborhood_role` from Supabase when present,
- * falling back cleanly to dynamic calculation from `points`.
+ * Resolves the single active neighbor rank:
+ * - Always derives the exact current rank from `points` when available,
+ *   completely replacing any previous/stale rank when thresholds are crossed.
+ * - Falls back to `storedRole` only when `points` is null/undefined.
  */
 export function resolveNeighborRank(
   rawPoints?: number | null,
   storedRole?: string | null
 ): NeighborRankInfo {
-  const byPoints = getNeighborRank(rawPoints);
-  const byStored = matchRankByRoleName(storedRole);
+  if (typeof rawPoints === "number" && Number.isFinite(rawPoints)) {
+    return getNeighborRank(rawPoints);
+  }
 
-  // If DB has an explicit stored role (and points are 0 or match/lower), honor its label/style
-  if (byStored && byStored.minPoints >= byPoints.minPoints) {
+  const byStored = matchRankByRoleName(storedRole);
+  if (byStored) {
     const idx = NEIGHBOR_RANKS.findIndex((r) => r.id === byStored.id);
     const next = idx >= 0 ? (NEIGHBOR_RANKS[idx + 1] ?? null) : null;
     if (!next) {
@@ -154,23 +157,17 @@ export function resolveNeighborRank(
         progressPercent: 100,
       };
     }
-    const points = Math.max(0, Math.floor(Number(rawPoints ?? 0) || 0));
-    const span = next.minPoints - byStored.minPoints;
-    const gained = Math.max(0, points - byStored.minPoints);
     return {
       ...byStored,
       nextRankPoints: next.minPoints,
       nextRankLabel: next.label,
       nextRankEmoji: next.emoji,
-      pointsRemaining: Math.max(0, next.minPoints - points),
-      progressPercent: Math.min(
-        100,
-        Math.max(0, Math.round((gained / span) * 100))
-      ),
+      pointsRemaining: Math.max(0, next.minPoints - byStored.minPoints),
+      progressPercent: 0,
     };
   }
 
-  return byPoints;
+  return getNeighborRank(0);
 }
 
 export function generateCouponCode(): string {

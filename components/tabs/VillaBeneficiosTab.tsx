@@ -420,10 +420,22 @@ export function VillaBeneficiosTab() {
       } else {
         // 2. Fallback if RPC is not deployed yet
         const nextPoints = Math.max(0, userPoints - targetReward.points_cost);
-        const { error: deductErr } = await supabase
+        const nextRole = resolveNeighborRank(nextPoints).label;
+        let { error: deductErr } = await supabase
           .from("profiles")
-          .update({ points: nextPoints })
+          .update({ points: nextPoints, neighborhood_role: nextRole })
           .eq("id", user.id);
+
+        if (
+          deductErr &&
+          deductErr.message.toLowerCase().includes("neighborhood_role")
+        ) {
+          const retry = await supabase
+            .from("profiles")
+            .update({ points: nextPoints })
+            .eq("id", user.id);
+          deductErr = retry.error;
+        }
 
         if (deductErr) {
           showToast(

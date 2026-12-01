@@ -808,11 +808,13 @@ export function VeciConectaTab() {
                   : "Vecino");
               const authorIsAdmin =
                 author?.role === "admin" || (isOwn && isAdmin);
-              const authorPoints =
-                author?.points ?? (isOwn ? profile?.points ?? 0 : 0);
-              const authorStoredRole =
-                author?.neighborhood_role ??
-                (isOwn ? profile?.neighborhood_role ?? null : null);
+              // Always prefer live `profile` for own messages so old rank state is immediately replaced
+              const authorPoints = isOwn
+                ? (profile?.points ?? author?.points ?? 0)
+                : (author?.points ?? 0);
+              const authorStoredRole = isOwn
+                ? (profile?.neighborhood_role ?? author?.neighborhood_role ?? null)
+                : (author?.neighborhood_role ?? null);
               const authorRank = resolveNeighborRank(
                 authorPoints,
                 authorStoredRole

@@ -1,5 +1,5 @@
 -- =====================================================================
--- VillaConecta: Sincronización automática de neighborhood_role por points
+-- VillaConecta: Único rol vecinal activo por usuario (sincronizado con points)
 -- =====================================================================
 
 ALTER TABLE public.profiles
@@ -8,7 +8,7 @@ ALTER TABLE public.profiles
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS neighborhood_role text NOT NULL DEFAULT 'Vecino Nuevo';
 
--- Función canónica de cálculo de rol vecinal según puntaje
+-- Función canónica: devuelve siempre UN único rol vecinal según el puntaje actual
 CREATE OR REPLACE FUNCTION public.compute_neighborhood_role(p_points integer)
 RETURNS text
 LANGUAGE sql
@@ -22,7 +22,26 @@ AS $$
   END;
 $$;
 
--- Trigger en profiles: mantiene neighborhood_role sincronizado automáticamente al cambiar points
+-- Normaliza todos los perfiles existentes sobrescribiendo cualquier rol anterior
+UPDATE public.profiles
+SET neighborhood_role = public.compute_neighborhood_role(COALESCE(points, 0));
+
+-- Restricción CHECK: garantiza que neighborhood_role sea siempre uno solo de los 4 rangos válidos
+ALTER TABLE public.profiles
+  DROP CONSTRAINT IF EXISTS profiles_neighborhood_role_check;
+
+ALTER TABLE public.profiles
+  ADD CONSTRAINT profiles_neighborhood_role_check
+  CHECK (
+    neighborhood_role IN (
+      'Vecino Nuevo',
+      'Vecino Colaborador',
+      'Vigilante del Barrio',
+      'Líder Villa Carolina'
+    )
+  );
+
+-- Trigger en profiles: sobrescribe neighborhood_role por completo ante cualquier cambio de points
 CREATE OR REPLACE FUNCTION public.sync_profile_neighborhood_role()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -30,17 +49,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    IF NEW.neighborhood_role IS NULL OR btrim(NEW.neighborhood_role) = '' THEN
-      NEW.neighborhood_role := public.compute_neighborhood_role(COALESCE(NEW.points, 0));
-    END IF;
-    RETURN NEW;
-  END IF;
-
-  IF TG_OP = 'UPDATE' AND (NEW.points IS DISTINCT FROM OLD.points OR NEW.neighborhood_role IS NULL) THEN
-    NEW.neighborhood_role := public.compute_neighborhood_role(COALESCE(NEW.points, 0));
-  END IF;
-
+  NEW.points := GREATEST(0, COALESCE(NEW.points, 0));
+  NEW.neighborhood_role := public.compute_neighborhood_role(NEW.points);
   RETURN NEW;
 END;
 $$;
@@ -51,7 +61,7 @@ CREATE TRIGGER trg_sync_profile_neighborhood_role
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_profile_neighborhood_role();
 
--- Actualiza trigger de map_reports para sumar +50 pts y actualizar neighborhood_role en un solo paso
+-- Trigger de map_reports: suma +50 pts una sola vez y sobrescribe neighborhood_role
 CREATE OR REPLACE FUNCTION public.award_points_on_map_report_approved()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -92,10 +102,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
--- Backfill de todos los perfiles existentes acorde a sus puntos actuales
-UPDATE public.profiles
-SET neighborhood_role = public.compute_neighborhood_role(COALESCE(points, 0));
 
 -- Asegura que profiles esté publicado en Supabase Realtime (idempotente)
 DO $$
