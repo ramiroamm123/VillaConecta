@@ -27,6 +27,7 @@ export interface MapReport {
   support_count: number;
   likes_count: number;
   dislikes_count: number;
+  points_awarded?: boolean;
   resolved_image_url: string | null;
   resolved_confirmations_count: number;
   resolved_at: string | null;
@@ -166,6 +167,7 @@ export function normalizeMapReport(row: Record<string, unknown>): MapReport {
     support_count: syncedSupport,
     likes_count: Number(row.likes_count ?? 0) || 0,
     dislikes_count: Number(row.dislikes_count ?? 0) || 0,
+    points_awarded: Boolean(row.points_awarded),
     resolved_image_url:
       typeof row.resolved_image_url === "string"
         ? row.resolved_image_url
@@ -292,35 +294,101 @@ export async function insertMapReportRecord(input: InsertMapReportInput) {
   let lastError: { message: string; code?: string } | null = null;
 
   for (const mapType of mapTypeCandidates) {
-    const { error } = await supabase.from("map_reports").insert({
-      map_type: mapType,
-      report_kind: input.reportKind,
-      title: input.title,
-      description: input.description,
-      waste_type: input.wasteType,
-      lat: input.lat,
-      lng: input.lng,
-      image_url: input.imageUrl,
-      status: input.status,
-      author_id: input.authorId,
-      affects_count: 1,
-      support_count: 1,
-      likes_count: 0,
-      dislikes_count: 0,
-      resolved_confirmations_count: 0,
-    });
+    const { data, error } = await supabase
+      .from("map_reports")
+      .insert({
+        map_type: mapType,
+        report_kind: input.reportKind,
+        title: input.title,
+        description: input.description,
+        waste_type: input.wasteType,
+        lat: input.lat,
+        lng: input.lng,
+        image_url: input.imageUrl,
+        status: input.status,
+        author_id: input.authorId,
+        affects_count: 1,
+        support_count: 1,
+        likes_count: 0,
+        dislikes_count: 0,
+        resolved_confirmations_count: 0,
+      })
+      .select("*")
+      .maybeSingle();
 
     if (!error) {
-      return { error: null };
+      const row = (data ?? null) as Record<string, unknown> | null;
+      return {
+        error: null,
+        id: typeof row?.id === "string" ? row.id : null,
+        pointsAwarded: Boolean(row?.points_awarded),
+      };
     }
 
     lastError = error;
 
     // Only retry alternate map_type literal if Postgres rejected map_type CHECK constraint (23514)
     if (error.code !== "23514" || !error.message.includes("map_type")) {
-      return { error };
+      return { error, id: null, pointsAwarded: false };
     }
   }
 
-  return { error: lastError };
+  return { error: lastError, id: null, pointsAwarded: false };
+}
+
+/**
+ * Fallback helper: if the DB trigger didn't run (e.g. migration not applied yet),
+ * awards +50 points to the report's author only when `points_awarded` is still false.
+ */
+export async function awardReportPointsIfNeeded(
+  reportId: string | null,
+  authorId: string | null,
+  alreadyAwardedByTrigger?: boolean
+): Promise<boolean> {
+  if (!authorId || alreadyAwardedByTrigger) return Boolean(alreadyAwardedByTrigger);
+
+  try {
+    if (reportId) {
+      const { data: rep } = await supabase
+        .from("map_reports")
+        .select("*")
+        .eq("id", reportId)
+        .maybeSingle();
+
+      const repRow = (rep ?? null) as Record<string, unknown> | null;
+      if (repRow?.points_awarded) {
+        return true;
+      }
+      if (repRow && repRow.status !== "approved") {
+        return false;
+      }
+    }
+
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("points")
+      .eq("id", authorId)
+      .maybeSingle();
+
+    if (!prof) return false;
+
+    const nextPoints = (Number(prof.points ?? 0) || 0) + 50;
+    const { error: profErr } = await supabase
+      .from("profiles")
+      .update({ points: nextPoints })
+      .eq("id", authorId);
+
+    if (profErr) return false;
+
+    if (reportId) {
+      await supabase
+        .from("map_reports")
+        .update({ points_awarded: true })
+        .eq("id", reportId);
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
 }

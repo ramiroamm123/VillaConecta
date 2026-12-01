@@ -8,6 +8,7 @@ import {
   CONFIRMATIONS_TO_RESOLVE,
   LIKES_TO_APPROVE,
   VILLA_CAROLINA_CENTER,
+  awardReportPointsIfNeeded,
   belongsToMode,
   computeAggregates,
   normalizeMapReport,
@@ -55,7 +56,7 @@ type PickingTarget = "report" | "route_origin" | "route_destination" | null;
 type StatusFilter = "activos" | "revision" | "resueltos";
 
 export function MapasConectaTab() {
-  const { user, profile, openAuthModal } = useAuth();
+  const { user, profile, openAuthModal, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [mapMode, setMapMode] = useState<MapMode>("alumbrado");
@@ -632,7 +633,17 @@ export function MapasConectaTab() {
         .eq("id", report.id);
 
       if (shouldAutoApprove) {
-        showToast("¡Validado por la comunidad! El pin pasó a estado Aprobado.");
+        if (report.status === "pending_review") {
+          await awardReportPointsIfNeeded(
+            report.id,
+            report.author_id,
+            report.points_awarded
+          );
+          void refreshProfile();
+        }
+        showToast(
+          "¡Validado por la comunidad! El pin pasó a estado Aprobado (+50 pts al autor)."
+        );
       } else {
         showToast(
           voteType === "like"
@@ -655,6 +666,7 @@ export function MapasConectaTab() {
     if (!isAdmin) return;
     setBusyAction(true);
     try {
+      const wasPending = report.status === "pending_review";
       const { error } = await supabase
         .from("map_reports")
         .update({ status })
@@ -663,9 +675,19 @@ export function MapasConectaTab() {
         showToast(`Error al actualizar: ${error.message}`);
         return;
       }
+      if (status === "approved" && wasPending) {
+        await awardReportPointsIfNeeded(
+          report.id,
+          report.author_id,
+          report.points_awarded
+        );
+        void refreshProfile();
+      }
       showToast(
         status === "approved"
-          ? "Reporte aprobado por [Admin]."
+          ? wasPending
+            ? "Reporte aprobado por [Admin] (+50 pts sumados al vecino)."
+            : "Reporte aprobado por [Admin]."
           : "Reporte rechazado y ocultado del mapa."
       );
       if (status === "rejected") setSelectedReportId(null);

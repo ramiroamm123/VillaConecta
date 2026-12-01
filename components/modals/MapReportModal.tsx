@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import {
   WASTE_TYPES,
+  awardReportPointsIfNeeded,
   insertMapReportRecord,
   type MapReportType,
 } from "@/lib/mapReports";
@@ -32,7 +33,7 @@ export function MapReportModal({
   onClose,
   onCreated,
 }: MapReportModalProps) {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [title, setTitle] = useState("");
@@ -161,7 +162,11 @@ export function MapReportModal({
       const finalStatus =
         isAdmin && approveDirect ? "approved" : "pending_review";
 
-      const { error: insertErr } = await insertMapReportRecord({
+      const {
+        error: insertErr,
+        id: insertedId,
+        pointsAwarded,
+      } = await insertMapReportRecord({
         reportKind: reportType,
         title: title.trim(),
         description: description.trim() || null,
@@ -178,6 +183,11 @@ export function MapReportModal({
         return;
       }
 
+      if (finalStatus === "approved") {
+        await awardReportPointsIfNeeded(insertedId, user.id, pointsAwarded);
+        void refreshProfile();
+      }
+
       setTitle("");
       setDescription("");
       setFile(null);
@@ -186,7 +196,7 @@ export function MapReportModal({
 
       onCreated(
         finalStatus === "approved"
-          ? "Reporte publicado y aprobado en el mapa."
+          ? "Reporte publicado y aprobado en el mapa (+50 pts)."
           : "Reporte enviado. Queda en revisión vecinal (Like/Dislike o aprobación de Admin)."
       );
       onClose();

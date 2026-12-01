@@ -11,6 +11,7 @@ import {
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
+import { getNeighborRank } from "@/lib/gamification";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -178,7 +179,7 @@ export function VeciConectaTab() {
     if (!authorId || authorsMapRef.current[authorId]) return;
     const { data } = await supabase
       .from("profiles")
-      .select("id, full_name, role, is_banned, muted_until")
+      .select("*")
       .eq("id", authorId)
       .maybeSingle();
 
@@ -228,7 +229,7 @@ export function VeciConectaTab() {
         if (uniqueAuthorIds.length > 0) {
           const { data: profilesData } = await supabase
             .from("profiles")
-            .select("id, full_name, role, is_banned, muted_until")
+            .select("*")
             .in("id", uniqueAuthorIds);
 
           if (!active) return;
@@ -457,6 +458,7 @@ export function VeciConectaTab() {
               id: user.id,
               full_name: profile.full_name,
               role: profile.role,
+              points: profile.points ?? 0,
               is_banned: profile.is_banned,
               muted_until: profile.muted_until,
             },
@@ -778,6 +780,9 @@ export function VeciConectaTab() {
                   : "Vecino");
               const authorIsAdmin =
                 author?.role === "admin" || (isOwn && isAdmin);
+              const authorPoints =
+                author?.points ?? (isOwn ? profile?.points ?? 0 : 0);
+              const authorRank = getNeighborRank(authorPoints);
 
               return (
                 <div
@@ -793,7 +798,7 @@ export function VeciConectaTab() {
                         : "bg-white text-[#0B1C38] border-slate-200 rounded-bl-md"
                     }`}
                   >
-                    {/* Author header + [Admin] badge + Moderation button */}
+                    {/* Author header + Neighbor Role badge + [Admin] badge + Moderation button */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                         <span
@@ -802,6 +807,16 @@ export function VeciConectaTab() {
                           }`}
                         >
                           {authorName}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${
+                            isOwn
+                              ? authorRank.darkBadgeClass
+                              : authorRank.badgeClass
+                          }`}
+                        >
+                          <span aria-hidden="true">{authorRank.emoji}</span>
+                          <span>{authorRank.label}</span>
                         </span>
                         {authorIsAdmin && (
                           <span

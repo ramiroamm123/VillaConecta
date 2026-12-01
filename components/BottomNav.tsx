@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/components/AuthProvider";
 
-export type AppTab = "mapas" | "chat" | "noticias";
+export type AppTab = "mapas" | "chat" | "noticias" | "beneficios";
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -74,6 +74,26 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
         </svg>
       ),
     },
+    {
+      id: "beneficios",
+      label: "Beneficios",
+      icon: (active) => (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={active ? 2.2 : 1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <rect x="3" y="8" width="18" height="4" rx="1" />
+          <path d="M12 8v13" />
+          <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+          <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+        </svg>
+      ),
+    },
   ];
 
   return (
@@ -81,7 +101,7 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
       aria-label="Navegación principal"
       className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_14px_rgba(11,28,56,0.06)] safe-bottom"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
+      <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-1">
         {items.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -90,7 +110,7 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
               type="button"
               onClick={() => onChangeTab(item.id)}
               aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl mx-1 my-1.5 transition cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl mx-0.5 my-1.5 transition cursor-pointer ${
                 active
                   ? "text-[#12855F] bg-[#18A878]/10 font-bold"
                   : "text-slate-500 hover:text-[#0B1C38] font-medium"
@@ -110,7 +130,7 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
                   </span>
                 )}
               </div>
-              <span className="text-[11px] leading-none tracking-tight">
+              <span className="text-[10px] sm:text-[11px] leading-none tracking-tight truncate max-w-full px-0.5">
                 {item.label}
               </span>
             </button>

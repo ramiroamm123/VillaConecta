@@ -13,6 +13,7 @@ import { NewEventRealtimeBanner } from "@/components/NewEventRealtimeBanner";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
+import { VillaBeneficiosTab } from "@/components/tabs/VillaBeneficiosTab";
 import {
   fetchAndCacheOfflineRouteToCC,
   loadLastLocation,
@@ -76,11 +77,14 @@ function VillaConectaShell() {
       }
     };
 
-    // Open VillaNoticias directly if launched from a push notification (/?tab=noticias)
+    // Open target tab directly if launched from a push notification (/?tab=noticias or ?tab=beneficios)
     const params = new URLSearchParams(window.location.search);
     const initialTab = params.get("tab");
     const tabTimer =
-      initialTab === "noticias" || initialTab === "chat" || initialTab === "mapas"
+      initialTab === "noticias" ||
+      initialTab === "chat" ||
+      initialTab === "mapas" ||
+      initialTab === "beneficios"
         ? window.setTimeout(() => setActiveTab(initialTab), 0)
         : null;
 
@@ -91,7 +95,8 @@ function VillaConectaShell() {
         data?.type === "OPEN_TAB" &&
         (data.tab === "noticias" ||
           data.tab === "chat" ||
-          data.tab === "mapas")
+          data.tab === "mapas" ||
+          data.tab === "beneficios")
       ) {
         setActiveTab(data.tab);
       }
@@ -256,6 +261,7 @@ function VillaConectaShell() {
         {activeTab === "mapas" && <MapasConectaTab />}
         {activeTab === "chat" && <VeciConectaTab />}
         {activeTab === "noticias" && <VillaNoticiasTab />}
+        {activeTab === "beneficios" && <VillaBeneficiosTab />}
       </main>
 
       <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />

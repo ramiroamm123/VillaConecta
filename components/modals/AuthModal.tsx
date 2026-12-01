@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { isProfileMuted, supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
+import { getNeighborRank } from "@/lib/gamification";
 
 type AuthMode =
   | "login"
@@ -502,6 +503,8 @@ export function AuthModal() {
     profile?.full_name ||
     (user?.user_metadata?.full_name as string | undefined) ||
     "Vecino de Villa Carolina";
+  const userPoints = Math.max(0, Number(profile?.points ?? 0) || 0);
+  const neighborRank = getNeighborRank(userPoints);
 
   const headerTitle = passwordUpdatedCard
     ? "Contraseña actualizada"
@@ -703,7 +706,7 @@ export function AuthModal() {
                 </div>
               )}
 
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-extrabold text-[#0B1C38] truncate">
                     {displayName}
@@ -718,7 +721,62 @@ export function AuthModal() {
                     </span>
                   )}
                 </div>
+
+                {/* Neighbor Gamification Role Badge */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${neighborRank.badgeClass}`}
+                  >
+                    <span aria-hidden="true">{neighborRank.emoji}</span>
+                    <span>{neighborRank.label}</span>
+                  </span>
+                  <span className="text-xs font-extrabold text-[#0B1C38]">
+                    ⭐ {userPoints} pts
+                  </span>
+                </div>
+
                 <p className="text-xs text-slate-500 break-all">{user.email}</p>
+
+                {/* Progress bar toward next neighbor rank */}
+                <div className="rounded-xl bg-white border border-slate-200/80 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[#0B1C38]">
+                      Progreso vecinal
+                    </span>
+                    <span className="font-extrabold text-[#12855F]">
+                      {neighborRank.nextRankPoints !== null
+                        ? `${userPoints} / ${neighborRank.nextRankPoints} pts`
+                        : "Nivel máximo 🏆"}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${neighborRank.barClass}`}
+                      style={{ width: `${neighborRank.progressPercent}%` }}
+                    />
+                  </div>
+                  <p className="text-[10.5px] text-slate-600 leading-snug">
+                    {neighborRank.nextRankLabel ? (
+                      <>
+                        Te faltan{" "}
+                        <strong className="text-[#0B1C38]">
+                          {neighborRank.pointsRemaining} pts
+                        </strong>{" "}
+                        para subir a{" "}
+                        <strong className="text-[#0B1C38]">
+                          {neighborRank.nextRankEmoji}{" "}
+                          {neighborRank.nextRankLabel}
+                        </strong>
+                        . Ganas +50 pts por cada reporte aprobado.
+                      </>
+                    ) : (
+                      <>
+                        ¡Alcanzaste el rango máximo en Villa Carolina! Sigue
+                        acumulando puntos para canjear en VillaBeneficios.
+                      </>
+                    )}
+                  </p>
+                </div>
 
                 {isMuted && (
                   <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-semibold">
