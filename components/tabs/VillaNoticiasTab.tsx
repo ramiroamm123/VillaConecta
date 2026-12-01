@@ -8,6 +8,7 @@ import {
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { ImagePickerField } from "@/components/ImagePickerField";
+import { PushNotificationButton } from "@/components/PushNotificationButton";
 
 type FilterCategory = "todas" | NewsCategory;
 type NewsSubView = "approved" | "pending" | "mine";
@@ -155,7 +156,7 @@ function normalizeCategory(value: string | null | undefined): NewsCategory {
 }
 
 export function VillaNoticiasTab() {
-  const { user, profile, openAuthModal } = useAuth();
+  const { session, user, profile, openAuthModal } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [selectedCategory, setSelectedCategory] =
@@ -220,6 +221,31 @@ export function VillaNoticiasTab() {
     setLoadingPosts(true);
     setReloadTick((t) => t + 1);
   }, []);
+
+  const notifySubscribersNewEvent = useCallback(
+    async (payload: {
+      eventId?: string;
+      title: string;
+      startsAt?: string | null;
+      location?: string | null;
+      isImportant?: boolean;
+    }) => {
+      if (!isAdmin || !session?.access_token) return;
+      try {
+        await fetch("/api/notifications/new-event", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        // Non-blocking: event creation/approval already succeeded
+      }
+    },
+    [isAdmin, session]
+  );
 
   useEffect(() => {
     let active = true;
@@ -552,15 +578,23 @@ export function VillaNoticiasTab() {
           return supabase
             .from("news_posts")
             .update(payload)
-            .eq("id", editingPost.id);
+            .eq("id", editingPost.id)
+            .select("id")
+            .maybeSingle();
         }
-        return supabase.from("news_posts").insert({
-          ...payload,
-          author_id: user.id,
-        });
+        return supabase
+          .from("news_posts")
+          .insert({
+            ...payload,
+            author_id: user.id,
+          })
+          .select("id")
+          .maybeSingle();
       };
 
-      let { error: saveError } = await writePost(basePayload);
+      const initialResult = await writePost(basePayload);
+      let savedData = initialResult.data;
+      let saveError = initialResult.error;
 
       // Graceful fallback if optional `location` column hasn't been added yet
       if (
@@ -571,6 +605,7 @@ export function VillaNoticiasTab() {
         const fallbackPayload = { ...basePayload };
         delete fallbackPayload.location;
         const retry = await writePost(fallbackPayload);
+        savedData = retry.data;
         saveError = retry.error;
       }
 
@@ -590,6 +625,19 @@ export function VillaNoticiasTab() {
       }
 
       const wasEditing = Boolean(editingPost);
+      const savedEventId =
+        typeof savedData?.id === "string" ? savedData.id : editingPost?.id;
+
+      // Send Web Push notification to subscribed neighbors whenever Admin publishes a new approved event
+      if (!wasEditing && publishAsApproved) {
+        void notifySubscribersNewEvent({
+          eventId: savedEventId,
+          title: cleanTitle,
+          startsAt: startsDate.toISOString(),
+          location: cleanLocation || null,
+          isImportant: publishAsImportant,
+        });
+      }
       setEditingPost(null);
       setFormTitle("");
       setFormDescription("");
@@ -666,6 +714,19 @@ export function VillaNoticiasTab() {
       if (error) {
         showToast(`Error de Supabase al moderar: ${error.message}`, true);
         return;
+      }
+
+      if (decision === "approved") {
+        const approvedPost = pendingPosts.find((p) => p.id === postId);
+        if (approvedPost) {
+          void notifySubscribersNewEvent({
+            eventId: approvedPost.id,
+            title: approvedPost.title,
+            startsAt: approvedPost.starts_at ?? approvedPost.created_at,
+            location: approvedPost.location ?? null,
+            isImportant: Boolean(pendingImportantChoices[postId]),
+          });
+        }
       }
 
       showToast(
@@ -755,6 +816,9 @@ export function VillaNoticiasTab() {
           ↻
         </button>
       </div>
+
+      {/* Web Push notifications opt-in button */}
+      <PushNotificationButton variant="banner" />
 
       {/* View switcher: Admin sees Publicadas / Pendientes; Neighbor sees Publicadas / Mis envíos */}
       {user && (

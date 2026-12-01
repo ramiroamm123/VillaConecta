@@ -9,6 +9,7 @@ import { CuadranteModal } from "@/components/modals/CuadranteModal";
 import { AuthModal } from "@/components/modals/AuthModal";
 import { PwaOnboardingModal } from "@/components/modals/PwaOnboardingModal";
 import { ImportantEventModal } from "@/components/modals/ImportantEventModal";
+import { NewEventRealtimeBanner } from "@/components/NewEventRealtimeBanner";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -75,6 +76,28 @@ function VillaConectaShell() {
       }
     };
 
+    // Open VillaNoticias directly if launched from a push notification (/?tab=noticias)
+    const params = new URLSearchParams(window.location.search);
+    const initialTab = params.get("tab");
+    const tabTimer =
+      initialTab === "noticias" || initialTab === "chat" || initialTab === "mapas"
+        ? window.setTimeout(() => setActiveTab(initialTab), 0)
+        : null;
+
+    // Listen for Service Worker notificationclick navigation messages
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; tab?: AppTab } | null;
+      if (
+        data?.type === "OPEN_TAB" &&
+        (data.tab === "noticias" ||
+          data.tab === "chat" ||
+          data.tab === "mapas")
+      ) {
+        setActiveTab(data.tab);
+      }
+    };
+    navigator.serviceWorker?.addEventListener("message", handleSwMessage);
+
     window.addEventListener("online", syncStatus);
     window.addEventListener("offline", syncStatus);
     window.addEventListener(
@@ -85,6 +108,8 @@ function VillaConectaShell() {
 
     return () => {
       window.clearTimeout(hydrateTimer);
+      if (tabTimer !== null) window.clearTimeout(tabTimer);
+      navigator.serviceWorker?.removeEventListener("message", handleSwMessage);
       window.removeEventListener("online", syncStatus);
       window.removeEventListener("offline", syncStatus);
       window.removeEventListener(
@@ -158,6 +183,11 @@ function VillaConectaShell() {
       />
 
       <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-20 pb-24">
+        {/* Live Realtime top banner when a new VillaNoticias event is published */}
+        <NewEventRealtimeBanner
+          onGoToNoticias={() => setActiveTab("noticias")}
+        />
+
         {/* Password updated confirmation toast/banner */}
         {passwordChangedToast && (
           <div

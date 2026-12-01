@@ -1,9 +1,10 @@
-const CACHE_NAME = "villaconecta-v2";
+const CACHE_NAME = "villaconecta-v3";
 const PRECACHE_URLS = [
   "/",
   "/manifest.json",
   "/logo.png",
   "/logo-mark.png",
+  "/icon-192x192.png",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
   "/icons/apple-touch-icon.png",
@@ -90,7 +91,6 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Next.js JS/CSS chunks & other same-origin GET: network-first with cache fallback
-  // Ensures fresh code updates immediately while keeping offline fallback intact
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -101,5 +101,73 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(() => caches.match(request))
+  );
+});
+
+// Web Push: show native notification when a new VillaNoticias event is published
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "📢 Nuevo evento en Villa Carolina",
+    body: "Toca para ver los detalles en VillaNoticias.",
+    icon: "/icon-192x192.png",
+    badge: "/icon-192x192.png",
+    url: "/?tab=noticias",
+    tag: "villaconecta-event",
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = {
+        ...payload,
+        ...parsed,
+      };
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon || "/icon-192x192.png",
+      badge: payload.badge || "/icon-192x192.png",
+      tag: payload.tag || "villaconecta-event",
+      renotify: true,
+      vibrate: [150, 80, 150],
+      data: {
+        url: payload.url || "/?tab=noticias",
+        eventId: payload.eventId || null,
+      },
+    })
+  );
+});
+
+// Notification click: focus open VillaConecta window on VillaNoticias or open new window
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification.data && event.notification.data.url) ||
+    "/?tab=noticias";
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clientList) => {
+        for (const client of clientList) {
+          if (
+            client.url.startsWith(self.location.origin) &&
+            "focus" in client
+          ) {
+            await client.focus();
+            client.postMessage({ type: "OPEN_TAB", tab: "noticias" });
+            return;
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      })
   );
 });

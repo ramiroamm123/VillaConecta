@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { isProfileMuted, supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { PushNotificationButton } from "@/components/PushNotificationButton";
 
 type AuthMode =
   | "login"
@@ -737,6 +738,9 @@ export function AuthModal() {
                     : "Acceso completo para proponer eventos/noticias en VillaNoticias y participar en la comunidad."}
                 </p>
               </div>
+
+              {/* Event push notifications control */}
+              <PushNotificationButton variant="card" />
 
               {/* Change password from logged-in profile */}
               <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
