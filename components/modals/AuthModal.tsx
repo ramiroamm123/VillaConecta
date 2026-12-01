@@ -6,6 +6,12 @@ import { isProfileMuted, supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
 import { resolveNeighborRank } from "@/lib/gamification";
+import {
+  KeySvgIcon,
+  NeighborRankIcon,
+  StarSvgIcon,
+  VolumeOffSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 type AuthMode =
   | "login"
@@ -721,8 +727,9 @@ export function AuthModal() {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs font-extrabold text-[#0B1C38] shrink-0">
-                    ⭐ {userPoints} pts
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0B1C38] shrink-0">
+                    <StarSvgIcon className="w-3.5 h-3.5 text-amber-500" />
+                    <span>{userPoints} pts</span>
                   </span>
                 </div>
 
@@ -731,7 +738,10 @@ export function AuthModal() {
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${neighborRank.badgeClass}`}
                   >
-                    <span aria-hidden="true">{neighborRank.emoji}</span>
+                    <NeighborRankIcon
+                      rankId={neighborRank.id}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
                     <span>{neighborRank.label}</span>
                   </span>
                 </div>
@@ -747,7 +757,7 @@ export function AuthModal() {
                     <span className="font-extrabold text-[#12855F]">
                       {neighborRank.nextRankPoints !== null
                         ? `${userPoints} / ${neighborRank.nextRankPoints} pts`
-                        : "Nivel máximo 🏆"}
+                        : "Nivel máximo"}
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
@@ -757,16 +767,19 @@ export function AuthModal() {
                     />
                   </div>
                   <p className="text-[10.5px] text-slate-600 leading-snug">
-                    {neighborRank.nextRankLabel ? (
+                    {neighborRank.nextRankLabel && neighborRank.nextRankId ? (
                       <>
                         Te faltan{" "}
                         <strong className="text-[#0B1C38]">
                           {neighborRank.pointsRemaining} pts
                         </strong>{" "}
                         para subir a{" "}
-                        <strong className="text-[#0B1C38]">
-                          {neighborRank.nextRankEmoji}{" "}
-                          {neighborRank.nextRankLabel}
+                        <strong className="inline-flex items-center gap-1 text-[#0B1C38] align-baseline">
+                          <NeighborRankIcon
+                            rankId={neighborRank.nextRankId}
+                            className="w-3 h-3 inline shrink-0"
+                          />
+                          <span>{neighborRank.nextRankLabel}</span>
                         </strong>
                         . Ganas +50 pts por cada reporte aprobado.
                       </>
@@ -780,11 +793,14 @@ export function AuthModal() {
                 </div>
 
                 {isMuted && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-semibold">
-                    🔇 Tu cuenta está silenciada en VeciConecta
-                    {mutedUntilFormatted
-                      ? ` hasta ${mutedUntilFormatted}.`
-                      : "."}
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-semibold flex items-center gap-1.5">
+                    <VolumeOffSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Tu cuenta está silenciada en VeciConecta
+                      {mutedUntilFormatted
+                        ? ` hasta ${mutedUntilFormatted}.`
+                        : "."}
+                    </span>
                   </div>
                 )}
               </div>
@@ -812,7 +828,10 @@ export function AuthModal() {
                   }}
                   className="w-full flex items-center justify-between text-xs font-extrabold text-[#0B1C38] cursor-pointer"
                 >
-                  <span>🔑 Cambiar mi contraseña</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <KeySvgIcon className="w-3.5 h-3.5 shrink-0 text-[#12855F]" />
+                    <span>Cambiar mi contraseña</span>
+                  </span>
                   <span className="text-slate-400">
                     {showProfileChangePass ? "▲" : "▼"}
                   </span>

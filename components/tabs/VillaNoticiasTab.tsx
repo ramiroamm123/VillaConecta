@@ -9,6 +9,17 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
+import {
+  BellSvgIcon,
+  CalendarSvgIcon,
+  CheckCircleSvgIcon,
+  MapPinSvgIcon,
+  MegaphoneSvgIcon,
+  NewspaperSvgIcon,
+  PencilEditSvgIcon,
+  SirenBeaconIcon,
+  TrashBinLidIcon,
+} from "@/components/icons/VillaIcons";
 
 type FilterCategory = "todas" | NewsCategory;
 type NewsSubView = "approved" | "pending" | "mine";
@@ -821,7 +832,8 @@ export function VillaNoticiasTab() {
     if (status === "programado") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-extrabold">
-          🗓️ Programado
+          <CalendarSvgIcon className="w-3 h-3 shrink-0" />
+          <span>Programado</span>
         </span>
       );
     }
@@ -865,9 +877,9 @@ export function VillaNoticiasTab() {
             type="button"
             onClick={() => setPopupVisible(true)}
             title="Ver aviso prioritario vigente"
-            className="inline-flex items-center gap-1 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 py-2.5 px-3 text-xs font-bold transition shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 py-2.5 px-3 text-xs font-bold transition shrink-0 cursor-pointer"
           >
-            <span>🔔</span>
+            <BellSvgIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Prioritario</span>
           </button>
         )}
@@ -1063,7 +1075,8 @@ export function VillaNoticiasTab() {
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {post.is_important && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-red-600 to-amber-500 text-white px-2.5 py-0.5 text-[10px] font-extrabold shadow-xs">
-                        <span aria-hidden="true">🚨</span> Importante
+                        <SirenBeaconIcon className="w-3 h-3 shrink-0" />
+                        <span>Importante</span>
                       </span>
                     )}
                     {renderTemporalBadge(temporal)}
@@ -1075,8 +1088,9 @@ export function VillaNoticiasTab() {
                       {CATEGORY_LABELS[post.category]}
                     </span>
                     {post.is_popup && isActiveNow && !post.is_important && (
-                      <span className="rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-bold">
-                        📢 Prioritario
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-bold">
+                        <MegaphoneSvgIcon className="w-3 h-3 shrink-0" />
+                        <span>Prioritario</span>
                       </span>
                     )}
                   </div>
@@ -1089,17 +1103,19 @@ export function VillaNoticiasTab() {
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(post)}
-                          className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2 py-0.5 text-[10px] font-bold transition cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2 py-0.5 text-[10px] font-bold transition cursor-pointer"
                         >
-                          ✏️ Editar
+                          <PencilEditSvgIcon className="w-3 h-3 shrink-0" />
+                          <span>Editar</span>
                         </button>
                         <button
                           type="button"
                           disabled={deletingPostId === post.id}
                           onClick={() => setConfirmDeletePost(post)}
-                          className="rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2 py-0.5 text-[10px] font-bold transition cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2 py-0.5 text-[10px] font-bold transition cursor-pointer disabled:opacity-50"
                         >
-                          🗑️ Eliminar
+                          <TrashBinLidIcon className="w-3 h-3 shrink-0" />
+                          <span>Eliminar</span>
                         </button>
                       </>
                     )}
@@ -1112,7 +1128,7 @@ export function VillaNoticiasTab() {
 
                 {post.location && (
                   <p className="text-[11px] font-bold text-[#12855F] flex items-center gap-1">
-                    <span aria-hidden="true">📍</span>
+                    <MapPinSvgIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>{post.location}</span>
                   </p>
                 )}
@@ -1261,9 +1277,12 @@ export function VillaNoticiasTab() {
                       }
                       className="w-4 h-4 accent-red-600 rounded"
                     />
-                    <span>
-                      🚨 Marcar como evento importante (ventana emergente al abrir
-                      la app)
+                    <span className="inline-flex items-center gap-1.5">
+                      <SirenBeaconIcon className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                      <span>
+                        Marcar como evento importante (ventana emergente al abrir
+                        la app)
+                      </span>
                     </span>
                   </label>
 
@@ -1307,7 +1326,9 @@ export function VillaNoticiasTab() {
 
           {sortedPending.length === 0 && !pendingError && (
             <div className="rounded-3xl bg-white border border-slate-200 p-8 text-center space-y-1.5">
-              <div className="text-2xl">✅</div>
+              <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-[#12855F] mx-auto flex items-center justify-center">
+                <CheckCircleSvgIcon className="w-5 h-5" />
+              </div>
               <p className="text-xs font-bold text-[#0B1C38]">
                 No hay solicitudes pendientes de revisión.
               </p>
@@ -1418,7 +1439,9 @@ export function VillaNoticiasTab() {
 
           {sortedMySubmissions.length === 0 && !mySubmissionsError && (
             <div className="rounded-3xl bg-white border border-slate-200 p-8 text-center space-y-1.5">
-              <div className="text-2xl">📝</div>
+              <div className="w-10 h-10 rounded-2xl bg-slate-100 text-[#0B1C38] mx-auto flex items-center justify-center">
+                <NewspaperSvgIcon className="w-5 h-5" />
+              </div>
               <p className="text-xs font-bold text-[#0B1C38]">
                 Aún no has enviado eventos ni noticias.
               </p>
@@ -1446,7 +1469,8 @@ export function VillaNoticiasTab() {
           >
             <div className="bg-gradient-to-r from-[#0B1C38] to-[#13315c] text-white px-5 py-4 pr-12 shrink-0">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 text-[#0B1C38] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide mb-1.5">
-                <span>📢</span> Aviso Prioritario · En curso
+                <MegaphoneSvgIcon className="w-3 h-3 shrink-0" />
+                <span>Aviso Prioritario · En curso</span>
               </div>
               <h3
                 id="priority-news-title"
@@ -1523,11 +1547,19 @@ export function VillaNoticiasTab() {
               <div>
                 <h3
                   id="submit-news-title"
-                  className="text-base font-extrabold text-[#0B1C38]"
+                  className="text-base font-extrabold text-[#0B1C38] inline-flex items-center gap-1.5"
                 >
-                  {editingPost
-                    ? "✏️ Editar evento o noticia"
-                    : "📰 Subir evento o noticia"}
+                  {editingPost ? (
+                    <>
+                      <PencilEditSvgIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                      <span>Editar evento o noticia</span>
+                    </>
+                  ) : (
+                    <>
+                      <NewspaperSvgIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                      <span>Subir evento o noticia</span>
+                    </>
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {editingPost
@@ -1762,9 +1794,12 @@ export function VillaNoticiasTab() {
                           }
                           className="w-4 h-4 mt-0.5 accent-red-600 shrink-0"
                         />
-                        <span className="leading-snug">
-                          🚨 Marcar como evento importante (ventana emergente al
-                          abrir la app)
+                        <span className="leading-snug inline-flex items-center gap-1.5">
+                          <SirenBeaconIcon className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                          <span>
+                            Marcar como evento importante (ventana emergente al
+                            abrir la app)
+                          </span>
                         </span>
                       </label>
 
@@ -1826,9 +1861,10 @@ export function VillaNoticiasTab() {
                     type="button"
                     disabled={submitting || deletingPostId === editingPost.id}
                     onClick={() => setConfirmDeletePost(editingPost)}
-                    className="w-full rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2.5 px-4 text-xs font-extrabold transition cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2.5 px-4 text-xs font-extrabold transition cursor-pointer"
                   >
-                    🗑️ Eliminar evento
+                    <TrashBinLidIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Eliminar evento</span>
                   </button>
                 </div>
               )}
@@ -1854,8 +1890,8 @@ export function VillaNoticiasTab() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1.5">
-              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-2xl">
-                🗑️
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-red-600">
+                <TrashBinLidIcon className="w-6 h-6" />
               </div>
               <h3
                 id="confirm-delete-news-title"

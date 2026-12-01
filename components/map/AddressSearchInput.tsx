@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GeocodeResult } from "@/app/api/geocode/route";
+import { SearchSvgIcon } from "@/components/icons/VillaIcons";
 
 interface AddressSearchInputProps {
   id: string;
@@ -166,7 +167,7 @@ export function AddressSearchInput({
           title="Buscar dirección"
           className="shrink-0 w-7 h-7 rounded-lg bg-[#0B1C38] hover:bg-[#142e59] disabled:opacity-50 text-white text-[11px] font-bold flex items-center justify-center transition cursor-pointer"
         >
-          {searching ? "…" : "🔍"}
+          {searching ? "…" : <SearchSvgIcon className="w-3.5 h-3.5" />}
         </button>
       </div>
 

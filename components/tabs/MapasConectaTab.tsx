@@ -37,12 +37,19 @@ import { GeminiRequestModal } from "@/components/modals/GeminiRequestModal";
 import { AddressSearchInput } from "@/components/map/AddressSearchInput";
 import type { GeocodeResult } from "@/app/api/geocode/route";
 import {
+  CheckCircleSvgIcon,
   CompassDirectionIcon,
   CrosshairGpsIcon,
   DebrisBricksIcon,
+  HandsRankSvgIcon,
+  MapPinSvgIcon,
   RecycleTriangleIcon,
+  SparklesSvgIcon,
   StreetLampIcon,
+  ThumbDownSvgIcon,
+  ThumbUpSvgIcon,
   TrashBinLidIcon,
+  WalkSvgIcon,
 } from "@/components/icons/VillaIcons";
 import type { MicroTourStepId } from "@/components/MicroTourPopover";
 
@@ -1218,7 +1225,8 @@ export function MapasConectaTab({
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#18A878]/15 text-[#12855F] px-2.5 py-0.5 text-[10px] font-extrabold">
-                      ♻️ Caneca más cercana encontrada
+                      <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
+                      <span>Caneca más cercana encontrada</span>
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
@@ -1253,9 +1261,12 @@ export function MapasConectaTab({
               </div>
 
               <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center justify-between text-xs text-emerald-950 font-extrabold">
-                <span>
-                  🚶 ~{activeRoute.distanceMeters} m · ~
-                  {activeRoute.durationMinutes} min caminando
+                <span className="inline-flex items-center gap-1.5">
+                  <WalkSvgIcon className="w-3.5 h-3.5 shrink-0 text-[#12855F]" />
+                  <span>
+                    ~{activeRoute.distanceMeters} m · ~
+                    {activeRoute.durationMinutes} min caminando
+                  </span>
                 </span>
                 <span className="text-[10px] uppercase text-[#12855F]">
                   {activeRoute.source === "osrm" ? "Calles OSM" : "Directa"}
@@ -1290,8 +1301,9 @@ export function MapasConectaTab({
         <div className="rounded-3xl bg-white border border-slate-200 shadow-xs p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-extrabold text-[#0B1C38]">
-                🧭 Calculador de Ruta Segura
+              <h3 className="text-sm font-extrabold text-[#0B1C38] inline-flex items-center gap-1.5">
+                <CompassDirectionIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                <span>Calculador de Ruta Segura</span>
               </h3>
               <p className="text-[11px] text-slate-500">
                 Evita puntos con reportes activos de falta de luz.
@@ -1361,16 +1373,18 @@ export function MapasConectaTab({
                       handleLocateMe();
                     }
                   }}
-                  className="flex-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 py-1.5 text-[10px] font-bold text-[#0B1C38] cursor-pointer"
+                  className="flex-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 py-1.5 text-[10px] font-bold text-[#0B1C38] cursor-pointer inline-flex items-center justify-center gap-1"
                 >
-                  🛰️ Mi GPS
+                  <CrosshairGpsIcon className="w-3 h-3 shrink-0" />
+                  <span>Mi GPS</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPickingTarget("route_origin")}
-                  className="flex-1 rounded-lg bg-[#0B1C38] hover:bg-[#142e59] text-white py-1.5 text-[10px] font-bold cursor-pointer"
+                  className="flex-1 rounded-lg bg-[#0B1C38] hover:bg-[#142e59] text-white py-1.5 text-[10px] font-bold cursor-pointer inline-flex items-center justify-center gap-1"
                 >
-                  🗺️ Mapa
+                  <MapPinSvgIcon className="w-3 h-3 shrink-0" />
+                  <span>Mapa</span>
                 </button>
               </div>
             </div>
@@ -1408,9 +1422,10 @@ export function MapasConectaTab({
               <button
                 type="button"
                 onClick={() => setPickingTarget("route_destination")}
-                className="w-full rounded-lg bg-[#18A878] hover:bg-[#12855F] text-white py-1.5 text-[10px] font-bold cursor-pointer"
+                className="w-full rounded-lg bg-[#18A878] hover:bg-[#12855F] text-white py-1.5 text-[10px] font-bold cursor-pointer inline-flex items-center justify-center gap-1"
               >
-                🗺️ Elegir en mapa
+                <MapPinSvgIcon className="w-3 h-3 shrink-0" />
+                <span>Elegir en mapa</span>
               </button>
             </div>
           </div>
@@ -1427,9 +1442,10 @@ export function MapasConectaTab({
                   setDestinationOutsideWarning(false);
                   void handleCalculateRoute(undefined, lm.point);
                 }}
-                className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2.5 py-1 text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
               >
-                📍 {lm.label}
+                <MapPinSvgIcon className="w-3 h-3 shrink-0 text-[#12855F]" />
+                <span>{lm.label}</span>
               </button>
             ))}
           </div>
@@ -1472,9 +1488,12 @@ export function MapasConectaTab({
               }`}
             >
               <div className="flex items-center justify-between font-extrabold">
-                <span>
-                  🚶 {activeRoute.distanceMeters} m · ~
-                  {activeRoute.durationMinutes} min caminando
+                <span className="inline-flex items-center gap-1.5">
+                  <WalkSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {activeRoute.distanceMeters} m · ~
+                    {activeRoute.durationMinutes} min caminando
+                  </span>
                 </span>
                 <span className="text-[10px] uppercase text-[#12855F]">
                   {activeRoute.source === "osrm" ? "Calles OSM" : "Directa"}
@@ -1539,9 +1558,12 @@ export function MapasConectaTab({
               <h3 className="text-sm font-extrabold text-[#0B1C38] mt-1.5">
                 {selectedOsmBin.title}
               </h3>
-              <p className="text-[11px] font-mono text-slate-500">
-                📍 {selectedOsmBin.lat.toFixed(5)},{" "}
-                {selectedOsmBin.lng.toFixed(5)}
+              <p className="text-[11px] font-mono text-slate-500 inline-flex items-center gap-1">
+                <MapPinSvgIcon className="w-3 h-3 shrink-0 text-[#12855F]" />
+                <span>
+                  {selectedOsmBin.lat.toFixed(5)},{" "}
+                  {selectedOsmBin.lng.toFixed(5)}
+                </span>
               </p>
               {selectedOsmBin.operator && (
                 <p className="text-[11px] text-slate-500 mt-0.5">
@@ -1562,8 +1584,8 @@ export function MapasConectaTab({
 
           {/* Required no-photo notice for OSM base cartography bins */}
           <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-300 p-3.5 flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg shrink-0">
-              🗺️
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+              <MapPinSvgIcon className="w-5 h-5" />
             </div>
             <p className="text-xs text-slate-700 leading-relaxed font-medium">
               Sin fotografía disponible: este bote ya se encuentra registrado en
@@ -1612,8 +1634,9 @@ export function MapasConectaTab({
                   </span>
                 )}
                 {selectedReport.waste_type && (
-                  <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
-                    ♻️ {selectedReport.waste_type}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
+                    <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
+                    <span>{selectedReport.waste_type}</span>
                   </span>
                 )}
               </div>
@@ -1629,9 +1652,12 @@ export function MapasConectaTab({
               <h3 className="text-sm font-extrabold text-[#0B1C38] mt-1">
                 {selectedReport.title}
               </h3>
-              <p className="text-[11px] font-mono text-slate-500">
-                📍 {selectedReport.lat.toFixed(5)},{" "}
-                {selectedReport.lng.toFixed(5)}
+              <p className="text-[11px] font-mono text-slate-500 inline-flex items-center gap-1">
+                <MapPinSvgIcon className="w-3 h-3 shrink-0 text-[#12855F]" />
+                <span>
+                  {selectedReport.lat.toFixed(5)},{" "}
+                  {selectedReport.lng.toFixed(5)}
+                </span>
               </p>
             </div>
 
@@ -1692,13 +1718,14 @@ export function MapasConectaTab({
                   type="button"
                   disabled={busyAction}
                   onClick={() => void handleReviewVote(selectedReport, "like")}
-                  className={`rounded-xl py-2.5 px-3 text-xs font-bold border transition cursor-pointer disabled:opacity-50 ${
+                  className={`rounded-xl py-2.5 px-3 text-xs font-bold border transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5 ${
                     selectedAgg.userReviewVote === "like"
                       ? "bg-[#18A878] text-white border-[#18A878]"
                       : "bg-slate-50 text-[#0B1C38] border-slate-200 hover:bg-slate-100"
                   }`}
                 >
-                  👍 Like ({selectedAgg.likes})
+                  <ThumbUpSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>Like ({selectedAgg.likes})</span>
                 </button>
                 <button
                   type="button"
@@ -1706,13 +1733,14 @@ export function MapasConectaTab({
                   onClick={() =>
                     void handleReviewVote(selectedReport, "dislike")
                   }
-                  className={`rounded-xl py-2.5 px-3 text-xs font-bold border transition cursor-pointer disabled:opacity-50 ${
+                  className={`rounded-xl py-2.5 px-3 text-xs font-bold border transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5 ${
                     selectedAgg.userReviewVote === "dislike"
                       ? "bg-red-600 text-white border-red-600"
                       : "bg-slate-50 text-[#0B1C38] border-slate-200 hover:bg-slate-100"
                   }`}
                 >
-                  👎 Dislike ({selectedAgg.dislikes})
+                  <ThumbDownSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>Dislike ({selectedAgg.dislikes})</span>
                 </button>
               </div>
 
@@ -1770,9 +1798,10 @@ export function MapasConectaTab({
                   <button
                     type="button"
                     onClick={() => setGeminiModalOpen(true)}
-                    className="rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2.5 px-3 text-xs font-bold cursor-pointer"
+                    className="rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2.5 px-3 text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5"
                   >
-                    ✨ Solicitud IA
+                    <SparklesSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Solicitud IA</span>
                   </button>
                 </div>
               ) : (
@@ -1782,15 +1811,20 @@ export function MapasConectaTab({
                       type="button"
                       disabled={busyAction}
                       onClick={() => void handleSupportAffect(selectedReport)}
-                      className={`rounded-xl py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                      className={`rounded-xl py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5 ${
                         selectedAgg.userAffected
                           ? "bg-[#0B1C38] text-white"
                           : "bg-[#18A878]/15 text-[#12855F] hover:bg-[#18A878]/25"
                       }`}
                     >
-                      {selectedAgg.userAffected
-                        ? "✓ También me afecta"
-                        : "🙋 A mí también me afecta"}
+                      {selectedAgg.userAffected ? (
+                        <span>✓ También me afecta</span>
+                      ) : (
+                        <>
+                          <HandsRankSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span>A mí también me afecta</span>
+                        </>
+                      )}
                     </button>
 
                     <button
@@ -1802,11 +1836,14 @@ export function MapasConectaTab({
                         }
                         setResolveModalOpen(true);
                       }}
-                      className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3 text-xs font-bold transition cursor-pointer"
+                      className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3 text-xs font-bold transition cursor-pointer inline-flex items-center justify-center gap-1.5"
                     >
-                      {selectedReport.report_type === "light_outage"
-                        ? "✅ Ya lo arreglaron"
-                        : "✅ Recogido"}
+                      <CheckCircleSvgIcon className="w-3.5 h-3.5 shrink-0 text-[#12855F]" />
+                      <span>
+                        {selectedReport.report_type === "light_outage"
+                          ? "Ya lo arreglaron"
+                          : "Recogido"}
+                      </span>
                     </button>
                   </div>
 
@@ -1823,7 +1860,7 @@ export function MapasConectaTab({
                     onClick={() => setGeminiModalOpen(true)}
                     className="w-full rounded-xl bg-gradient-to-r from-[#0B1C38] to-[#1a3a6b] hover:opacity-95 text-white py-2.5 px-3.5 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                   >
-                    <span>✨</span>
+                    <SparklesSvgIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       Redactar solicitud formal para Alcaldía (Gemini IA)
                     </span>
@@ -1969,8 +2006,8 @@ export function MapasConectaTab({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1.5">
-              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-2xl">
-                🗑️
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 mx-auto flex items-center justify-center text-red-600">
+                <TrashBinLidIcon className="w-6 h-6" />
               </div>
               <h3
                 id="confirm-delete-report-title"

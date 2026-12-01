@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { MegaphoneSvgIcon, SirenBeaconIcon } from "@/components/icons/VillaIcons";
 
 interface LiveEventAlert {
   id: string;
@@ -129,10 +130,18 @@ export function NewEventRealtimeBanner({
       }`}
     >
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-90">
-          {alert.isImportant
-            ? "🚨 Evento Importante publicado"
-            : "📢 Nuevo evento en VillaNoticias"}
+        <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-90 inline-flex items-center gap-1">
+          {alert.isImportant ? (
+            <>
+              <SirenBeaconIcon className="w-3 h-3 shrink-0" />
+              <span>Evento Importante publicado</span>
+            </>
+          ) : (
+            <>
+              <MegaphoneSvgIcon className="w-3 h-3 shrink-0" />
+              <span>Nuevo evento en VillaNoticias</span>
+            </>
+          )}
         </div>
         <p className="text-xs font-extrabold leading-snug line-clamp-2">
           {alert.title}

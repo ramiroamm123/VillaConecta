@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { saveLastLocation } from "@/lib/lastLocation";
+import {
+  ClipboardSvgIcon,
+  CrosshairGpsIcon,
+  PhoneSvgIcon,
+  ShareSvgIcon,
+  ShieldRankSvgIcon,
+  SirenBeaconIcon,
+} from "@/components/icons/VillaIcons";
 
 interface CuadranteModalProps {
   open: boolean;
@@ -139,8 +147,12 @@ export function CuadranteModal({ open, onClose }: CuadranteModalProps) {
             <p className="text-[11px] uppercase tracking-wider font-semibold text-red-100">
               Atención inmediata · Villa Carolina
             </p>
-            <h2 id="cuadrante-title" className="text-lg font-extrabold">
-              🚨 Cuadrante Policial
+            <h2
+              id="cuadrante-title"
+              className="text-lg font-extrabold inline-flex items-center gap-2"
+            >
+              <SirenBeaconIcon className="w-5 h-5 shrink-0" />
+              <span>Cuadrante Policial</span>
             </h2>
           </div>
           <button
@@ -161,8 +173,8 @@ export function CuadranteModal({ open, onClose }: CuadranteModalProps) {
               className="w-full flex items-center justify-between gap-3 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white px-4 py-3.5 shadow-md transition"
             >
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-xl">
-                  📞
+                <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+                  <PhoneSvgIcon className="w-5 h-5" />
                 </span>
                 <div>
                   <div className="text-sm font-extrabold">
@@ -183,7 +195,7 @@ export function CuadranteModal({ open, onClose }: CuadranteModalProps) {
               className="w-full flex items-center justify-between gap-3 rounded-2xl bg-slate-100 hover:bg-slate-200/80 text-[#0B1C38] px-4 py-3 transition"
             >
               <div className="flex items-center gap-2.5">
-                <span className="text-base">🚓</span>
+                <ShieldRankSvgIcon className="w-4 h-4 shrink-0 text-[#0B1C38]" />
                 <span className="text-xs font-bold">
                   Línea Nacional de Emergencias — Policía
                 </span>
@@ -198,7 +210,8 @@ export function CuadranteModal({ open, onClose }: CuadranteModalProps) {
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#0B1C38] flex items-center gap-1.5">
-                <span>🛰️</span> Tus coordenadas GPS actuales
+                <CrosshairGpsIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                <span>Tus coordenadas GPS actuales</span>
               </h3>
               <button
                 type="button"
@@ -251,17 +264,19 @@ export function CuadranteModal({ open, onClose }: CuadranteModalProps) {
                 type="button"
                 onClick={handleCopy}
                 disabled={!coords}
-                className="rounded-xl bg-[#0B1C38] hover:bg-[#132c54] disabled:bg-slate-300 text-white py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                className="rounded-xl bg-[#0B1C38] hover:bg-[#132c54] disabled:bg-slate-300 text-white py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5"
               >
-                📋 Copiar GPS
+                <ClipboardSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Copiar GPS</span>
               </button>
               <button
                 type="button"
                 onClick={handleShare}
                 disabled={!coords}
-                className="rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:bg-slate-300 text-white py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed"
+                className="rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:bg-slate-300 text-white py-2.5 px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5"
               >
-                📤 Compartir GPS
+                <ShareSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Compartir GPS</span>
               </button>
             </div>
 

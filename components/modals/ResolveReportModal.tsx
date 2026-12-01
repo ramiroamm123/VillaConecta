@@ -8,6 +8,7 @@ import {
   type MapReport,
 } from "@/lib/mapReports";
 import { ImagePickerField } from "@/components/ImagePickerField";
+import { CheckCircleSvgIcon } from "@/components/icons/VillaIcons";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -142,9 +143,10 @@ export function ResolveReportModal({
           <div>
             <h3
               id="resolve-modal-title"
-              className="text-base font-extrabold text-[#0B1C38]"
+              className="text-base font-extrabold text-[#0B1C38] inline-flex items-center gap-1.5"
             >
-              ✅ Confirmar: {actionLabel}
+              <CheckCircleSvgIcon className="w-4 h-4 shrink-0 text-[#18A878]" />
+              <span>Confirmar: {actionLabel}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">{report.title}</p>
           </div>

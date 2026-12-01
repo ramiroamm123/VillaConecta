@@ -11,6 +11,15 @@ import {
   type RewardItem,
   type RewardRedemption,
 } from "@/lib/gamification";
+import {
+  CheckCircleSvgIcon,
+  ClipboardSvgIcon,
+  GiftSvgIcon,
+  NeighborRankIcon,
+  PencilEditSvgIcon,
+  StarSvgIcon,
+  TicketSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -558,8 +567,9 @@ export function VillaBeneficiosTab() {
       <div className="rounded-3xl bg-gradient-to-br from-[#0B1C38] via-[#122b54] to-[#0e4244] text-white p-4 shadow-md space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 border border-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide">
-              <span aria-hidden="true">🎁</span> VillaBeneficios
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide">
+              <GiftSvgIcon className="w-3 h-3 shrink-0" />
+              <span>VillaBeneficios</span>
             </span>
             <h2 className="text-base font-extrabold mt-1 leading-snug">
               Alianzas y Bonos del Barrio
@@ -585,13 +595,31 @@ export function VillaBeneficiosTab() {
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${rank.darkBadgeClass}`}
               >
-                <span aria-hidden="true">{rank.emoji}</span>
+                <NeighborRankIcon
+                  rankId={rank.id}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
                 <span>{rank.label}</span>
               </span>
-              <span className="text-[11px] font-bold text-emerald-200">
-                {rank.nextRankPoints !== null
-                  ? `Faltan ${rank.pointsRemaining} pts para ${rank.nextRankEmoji} ${rank.nextRankLabel}`
-                  : "¡Rango máximo alcanzado! 🏆"}
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-200">
+                {rank.nextRankPoints !== null && rank.nextRankId ? (
+                  <>
+                    <span>Faltan {rank.pointsRemaining} pts para</span>
+                    <NeighborRankIcon
+                      rankId={rank.nextRankId}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>{rank.nextRankLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <NeighborRankIcon
+                      rankId="lider_villa_carolina"
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>¡Rango máximo alcanzado!</span>
+                  </>
+                )}
               </span>
             </div>
 
@@ -651,26 +679,28 @@ export function VillaBeneficiosTab() {
             role="tab"
             aria-selected={subTab === "catalog"}
             onClick={() => setSubTab("catalog")}
-            className={`rounded-xl py-1.5 px-3 text-xs font-bold transition cursor-pointer ${
+            className={`rounded-xl py-1.5 px-3 text-xs font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer ${
               subTab === "catalog"
                 ? "bg-[#0B1C38] text-white shadow-xs"
                 : "text-[#0B1C38] hover:bg-white/70"
             }`}
           >
-            🎁 Catálogo
+            <GiftSvgIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>Catálogo</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={subTab === "coupons"}
             onClick={() => setSubTab("coupons")}
-            className={`rounded-xl py-1.5 px-3 text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
+            className={`rounded-xl py-1.5 px-3 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
               subTab === "coupons"
                 ? "bg-[#0B1C38] text-white shadow-xs"
                 : "text-[#0B1C38] hover:bg-white/70"
             }`}
           >
-            <span>🎟️ Mis Cupones</span>
+            <TicketSvgIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>Mis Cupones</span>
             {activeCouponsCount > 0 && (
               <span
                 className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
@@ -746,15 +776,20 @@ export function VillaBeneficiosTab() {
                     <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 backdrop-blur-xs text-[#0B1C38] border border-slate-200/80 px-2.5 py-1 text-[11px] font-extrabold shadow-xs">
                       {item.icon || "🎁"} {item.business_name}
                     </span>
-                    <span className="absolute top-2.5 right-2.5 rounded-full bg-[#0B1C38] text-white px-2.5 py-1 text-[11px] font-extrabold shadow-sm">
-                      ⭐ {item.points_cost} pts
+                    <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B1C38] text-white px-2.5 py-1 text-[11px] font-extrabold shadow-sm">
+                      <StarSvgIcon className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>{item.points_cost} pts</span>
                     </span>
                   </div>
                 ) : (
                   <div className="px-4 pt-4 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-xl shrink-0">
-                        {item.icon || "🎁"}
+                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-[#12855F] flex items-center justify-center text-xl shrink-0">
+                        {item.icon && item.icon !== "🎁" ? (
+                          item.icon
+                        ) : (
+                          <GiftSvgIcon className="w-5 h-5" />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <span className="text-[11px] font-extrabold text-[#12855F] uppercase tracking-wide block truncate">
@@ -765,8 +800,9 @@ export function VillaBeneficiosTab() {
                         </h3>
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[#0B1C38] text-white px-3 py-1 text-xs font-extrabold">
-                      ⭐ {item.points_cost} pts
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#0B1C38] text-white px-3 py-1 text-xs font-extrabold">
+                      <StarSvgIcon className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>{item.points_cost} pts</span>
                     </span>
                   </div>
                 )}
@@ -796,7 +832,7 @@ export function VillaBeneficiosTab() {
                         type="button"
                         disabled={!item.is_active || !canAfford}
                         onClick={() => setConfirmReward(item)}
-                        className={`flex-1 rounded-xl py-2.5 px-3.5 text-xs font-extrabold transition ${
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3.5 text-xs font-extrabold transition ${
                           !item.is_active
                             ? "bg-slate-100 text-slate-400 cursor-not-allowed"
                             : canAfford
@@ -804,11 +840,18 @@ export function VillaBeneficiosTab() {
                               : "bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed"
                         }`}
                       >
-                        {!item.is_active
-                          ? "Bono pausado"
-                          : canAfford
-                            ? `🎁 Canjear por ${item.points_cost} pts`
-                            : `Te faltan ${missingPts} pts (${item.points_cost} pts)`}
+                        {!item.is_active ? (
+                          <span>Bono pausado</span>
+                        ) : canAfford ? (
+                          <>
+                            <GiftSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span>Canjear por {item.points_cost} pts</span>
+                          </>
+                        ) : (
+                          <span>
+                            Te faltan {missingPts} pts ({item.points_cost} pts)
+                          </span>
+                        )}
                       </button>
                     ) : (
                       <button
@@ -826,9 +869,9 @@ export function VillaBeneficiosTab() {
                           type="button"
                           onClick={() => handleOpenEditModal(item)}
                           aria-label={`Editar ${item.business_name}`}
-                          className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3 text-xs font-bold transition cursor-pointer shrink-0"
+                          className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3 text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center"
                         >
-                          ✏️
+                          <PencilEditSvgIcon className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -871,7 +914,9 @@ export function VillaBeneficiosTab() {
         <div className="space-y-3">
           {!user ? (
             <div className="rounded-3xl bg-white border border-slate-200 p-6 text-center space-y-3">
-              <div className="text-3xl">🎟️</div>
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 text-[#0B1C38] mx-auto flex items-center justify-center">
+                <TicketSvgIcon className="w-6 h-6" />
+              </div>
               <h3 className="text-sm font-extrabold text-[#0B1C38]">
                 Inicia sesión para ver tus cupones
               </h3>
@@ -889,7 +934,9 @@ export function VillaBeneficiosTab() {
             </div>
           ) : sortedRedemptions.length === 0 ? (
             <div className="rounded-3xl bg-white border border-slate-200 p-8 text-center space-y-2">
-              <div className="text-3xl">🎟️</div>
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 text-[#0B1C38] mx-auto flex items-center justify-center">
+                <TicketSvgIcon className="w-6 h-6" />
+              </div>
               <p className="text-xs font-extrabold text-[#0B1C38]">
                 Todavía no has canjeado cupones
               </p>
@@ -962,9 +1009,10 @@ export function VillaBeneficiosTab() {
                         setCopiedCode(false);
                         setActiveCoupon(coupon);
                       }}
-                      className="rounded-xl bg-[#0B1C38] hover:bg-[#142e59] text-white px-3 py-1.5 text-xs font-extrabold transition cursor-pointer"
+                      className="rounded-xl bg-[#0B1C38] hover:bg-[#142e59] text-white px-3 py-1.5 text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5"
                     >
-                      🎟️ Abrir cupón
+                      <TicketSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Abrir cupón</span>
                     </button>
                   </div>
                 </article>
@@ -1074,8 +1122,9 @@ export function VillaBeneficiosTab() {
                 ✕
               </button>
 
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 border border-white/25 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                🎟️ Cupón Digital VillaConecta
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+                <TicketSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Cupón Digital VillaConecta</span>
               </span>
               <h3
                 id="digital-coupon-title"
@@ -1113,9 +1162,16 @@ export function VillaBeneficiosTab() {
                 <button
                   type="button"
                   onClick={() => void handleCopyCouponCode(activeCoupon.code)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 hover:bg-slate-100 px-3 py-1 text-[11px] font-bold text-[#0B1C38] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 hover:bg-slate-100 px-3 py-1 text-[11px] font-bold text-[#0B1C38] cursor-pointer"
                 >
-                  {copiedCode ? "✓ Código copiado" : "📋 Copiar código"}
+                  {copiedCode ? (
+                    <span>✓ Código copiado</span>
+                  ) : (
+                    <>
+                      <ClipboardSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Copiar código</span>
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -1154,9 +1210,10 @@ export function VillaBeneficiosTab() {
                   <button
                     type="button"
                     onClick={() => setConfirmMarkUsed(true)}
-                    className="w-full rounded-xl bg-[#18A878] hover:bg-[#12855F] text-white py-3 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                    className="w-full rounded-xl bg-[#18A878] hover:bg-[#12855F] text-white py-3 text-xs font-extrabold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
                   >
-                    ✅ Marcar como usado en tienda
+                    <CheckCircleSvgIcon className="w-4 h-4 shrink-0" />
+                    <span>Marcar como usado en tienda</span>
                   </button>
                 ) : (
                   <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3 space-y-2">
@@ -1218,11 +1275,19 @@ export function VillaBeneficiosTab() {
                 </span>
                 <h3
                   id="admin-reward-modal-title"
-                  className="text-base font-extrabold text-[#0B1C38]"
+                  className="text-base font-extrabold text-[#0B1C38] inline-flex items-center gap-1.5"
                 >
-                  {editingReward
-                    ? "✏️ Editar Alianza / Bono"
-                    : "🎁 Nueva Alianza / Bono"}
+                  {editingReward ? (
+                    <>
+                      <PencilEditSvgIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                      <span>Editar Alianza / Bono</span>
+                    </>
+                  ) : (
+                    <>
+                      <GiftSvgIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                      <span>Nueva Alianza / Bono</span>
+                    </>
+                  )}
                 </h3>
               </div>
               <button

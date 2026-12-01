@@ -2,6 +2,10 @@
 
 import { useRef, useState } from "react";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
+import {
+  CameraSvgIcon,
+  GalleryImageSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 interface ImagePickerFieldProps {
   label: string;
@@ -118,7 +122,7 @@ export function ImagePickerField({
           onClick={() => cameraInputRef.current?.click()}
           className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] active:scale-[0.99] disabled:opacity-50 text-white py-2.5 px-3 text-xs font-bold shadow-xs transition cursor-pointer"
         >
-          <span aria-hidden="true">📷</span>
+          <CameraSvgIcon className="w-3.5 h-3.5 shrink-0" />
           <span>{file ? "Tomar otra" : "Tomar foto"}</span>
         </button>
 
@@ -128,7 +132,7 @@ export function ImagePickerField({
           onClick={() => galleryInputRef.current?.click()}
           className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] disabled:opacity-50 text-[#0B1C38] border border-slate-200 py-2.5 px-3 text-xs font-bold transition cursor-pointer"
         >
-          <span aria-hidden="true">🖼️</span>
+          <GalleryImageSvgIcon className="w-3.5 h-3.5 shrink-0" />
           <span>{file ? "Cambiar imagen" : "Subir imagen"}</span>
         </button>
       </div>

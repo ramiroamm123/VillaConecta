@@ -3,6 +3,13 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import {
+  CommunityChatIcon,
+  GiftSvgIcon,
+  MapPinSvgIcon,
+  NewspaperSvgIcon,
+  SmartphoneSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 const INTRO_SEEN_KEY = "villaconecta_pwa_intro_seen";
 const DISMISSED_KEY = "villaconecta_pwa_onboarding_dismissed";
@@ -54,34 +61,41 @@ function persistIntroSeen(): void {
 
 const FEATURES = [
   {
-    icon: "🗺️",
+    id: "mapas",
     title: "MapasConecta",
     description:
       "Reporta fallas de alumbrado público, ubica canecas/basuras y traza rutas peatonales seguras dentro del barrio.",
     accent: "bg-emerald-50 border-emerald-200/80 text-[#12855F]",
   },
   {
-    icon: "💬",
+    id: "veci",
     title: "VeciConecta",
     description:
       "Chat vecinal en tiempo real para alertas rápidas, avisos de convivencia y apoyo entre residentes.",
     accent: "bg-sky-50 border-sky-200/80 text-sky-800",
   },
   {
-    icon: "📰",
+    id: "noticias",
     title: "VillaNoticias",
     description:
       "Entérate de eventos comunitarios, jornadas y avisos importantes de Villa Carolina.",
     accent: "bg-amber-50 border-amber-200/80 text-amber-900",
   },
   {
-    icon: "🎁",
+    id: "beneficios",
     title: "VillaBeneficios (Gana y Redime)",
     description:
       "Gana puntos cada vez que tus reportes en el mapa sean aprobados, sube de rango vecinal y canjea tus puntos por descuentos y bonos exclusivos en negocios locales de Villa Carolina.",
     accent: "bg-purple-50 border-purple-200/80 text-purple-900",
   },
 ] as const;
+
+function FeatureIcon({ id }: { id: (typeof FEATURES)[number]["id"] }) {
+  if (id === "mapas") return <MapPinSvgIcon className="w-4 h-4" />;
+  if (id === "veci") return <CommunityChatIcon className="w-4 h-4" />;
+  if (id === "noticias") return <NewspaperSvgIcon className="w-4 h-4" />;
+  return <GiftSvgIcon className="w-4 h-4" />;
+}
 
 export function PwaOnboardingModal({
   onVisibilityChange,
@@ -298,9 +312,9 @@ export function PwaOnboardingModal({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <div
                         aria-hidden="true"
-                        className={`w-7 h-7 rounded-lg border flex items-center justify-center text-sm shrink-0 ${item.accent}`}
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${item.accent}`}
                       >
-                        {item.icon}
+                        <FeatureIcon id={item.id} />
                       </div>
                       <h3 className="text-[11px] font-extrabold text-[#0B1C38] leading-tight">
                         {item.title}
@@ -366,7 +380,7 @@ export function PwaOnboardingModal({
                   onClick={() => void handleNativeInstall()}
                   className="w-full rounded-2xl bg-[#18A878] hover:bg-[#12855F] active:scale-[0.99] disabled:opacity-60 text-white py-2.5 px-4 text-xs font-extrabold shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span aria-hidden="true">📲</span>
+                  <SmartphoneSvgIcon className="w-4 h-4 shrink-0" />
                   <span>
                     {installingNative
                       ? "Abriendo instalación..."
@@ -392,7 +406,7 @@ export function PwaOnboardingModal({
                       : "text-slate-600 hover:text-[#0B1C38]"
                   }`}
                 >
-                  🤖 Android (Chrome)
+                  Android (Chrome)
                 </button>
                 <button
                   type="button"
@@ -405,7 +419,7 @@ export function PwaOnboardingModal({
                       : "text-slate-600 hover:text-[#0B1C38]"
                   }`}
                 >
-                  🍎 iPhone (Safari)
+                  iPhone (Safari)
                 </button>
               </div>
 

@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase, type NewsCategory, type NewsPost } from "@/lib/supabase";
+import {
+  CalendarSvgIcon,
+  MapPinSvgIcon,
+  NewspaperSvgIcon,
+  SirenBeaconIcon,
+} from "@/components/icons/VillaIcons";
 
 const SEEN_IMPORTANT_EVENTS_KEY = "villaconecta_seen_important_events";
 
@@ -308,11 +314,18 @@ export function ImportantEventModal({
         <div className="bg-gradient-to-r from-red-600 via-red-600 to-amber-500 text-white px-5 pt-4 pb-4 pr-12 shrink-0">
           <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/30 backdrop-blur-xs px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide">
-              <span aria-hidden="true">🚨</span>
+              <SirenBeaconIcon className="w-3 h-3 shrink-0" />
               <span>Aviso Importante • Villa Carolina</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1C38]/85 text-white px-2 py-0.5 text-[10px] font-bold">
-              {isLiveEventNow ? "● En curso" : "🗓️ Próximo"}
+              {isLiveEventNow ? (
+                <span>● En curso</span>
+              ) : (
+                <>
+                  <CalendarSvgIcon className="w-3 h-3 shrink-0" />
+                  <span>Próximo</span>
+                </>
+              )}
             </span>
           </div>
 
@@ -339,9 +352,7 @@ export function ImportantEventModal({
           {/* Date/Time & Location summary card */}
           <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-3 space-y-1.5 text-xs">
             <div className="flex items-start gap-2 text-[#0B1C38]">
-              <span aria-hidden="true" className="shrink-0">
-                🗓️
-              </span>
+              <CalendarSvgIcon className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
               <div className="leading-snug">
                 <span className="font-extrabold">Fecha y hora: </span>
                 <span className="font-semibold">
@@ -358,9 +369,7 @@ export function ImportantEventModal({
             </div>
 
             <div className="flex items-start gap-2 text-[#0B1C38]">
-              <span aria-hidden="true" className="shrink-0">
-                📍
-              </span>
+              <MapPinSvgIcon className="w-4 h-4 shrink-0 mt-0.5 text-[#12855F]" />
               <div className="leading-snug">
                 <span className="font-extrabold">Lugar: </span>
                 <span className="font-semibold">
@@ -401,9 +410,10 @@ export function ImportantEventModal({
           <button
             type="button"
             onClick={handleViewInNoticias}
-            className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] active:scale-[0.99] text-white py-3 px-4 text-xs font-extrabold shadow-xs transition cursor-pointer"
+            className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] active:scale-[0.99] text-white py-3 px-4 text-xs font-extrabold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
           >
-            📰 Ver en VillaNoticias
+            <NewspaperSvgIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>Ver en VillaNoticias</span>
           </button>
           <button
             type="button"

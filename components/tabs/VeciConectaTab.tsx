@@ -12,8 +12,38 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
 import { resolveNeighborRank } from "@/lib/gamification";
+import {
+  BanSvgIcon,
+  BuildingCivicSvgIcon,
+  CameraSvgIcon,
+  CommunityChatIcon,
+  GalleryImageSvgIcon,
+  LockSvgIcon,
+  NeighborRankIcon,
+  ShieldRankSvgIcon,
+  TrashBinLidIcon,
+  TreeParkSvgIcon,
+  VolumeOffSvgIcon,
+  VolumeOnSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 const STORAGE_BUCKET = "villaconecta-media";
+
+function ChannelIcon({
+  channelId,
+  className = "w-3.5 h-3.5 shrink-0",
+}: {
+  channelId: ChatChannelId;
+  className?: string;
+}) {
+  if (channelId === "parks_waste") {
+    return <TreeParkSvgIcon className={className} />;
+  }
+  if (channelId === "civility_jac") {
+    return <BuildingCivicSvgIcon className={className} />;
+  }
+  return <CommunityChatIcon className={className} />;
+}
 
 interface ChannelMeta {
   id: ChatChannelId;
@@ -629,8 +659,9 @@ export function VeciConectaTab() {
           </div>
 
           <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1 text-[11px] font-bold">
-              🔒 Acceso restringido a vecinos registrados
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1 text-[11px] font-bold">
+              <LockSvgIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>Acceso restringido a vecinos registrados</span>
             </span>
             <h2 className="text-base font-extrabold text-[#0B1C38]">
               Inicia sesión para participar en VeciConecta
@@ -638,8 +669,8 @@ export function VeciConectaTab() {
             <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
               Como visitante sin cuenta puedes consultar{" "}
               <strong>MapasConecta</strong>, <strong>VillaNoticias</strong>,{" "}
-              <strong>⚡ Sin señal</strong> y <strong>🚨 Cuadrante</strong>.
-              Para leer y escribir en el chat comunitario debes iniciar sesión o
+              <strong>Sin señal</strong> y <strong>Cuadrante</strong>. Para
+              leer y escribir en el chat comunitario debes iniciar sesión o
               registrarte.
             </p>
           </div>
@@ -648,10 +679,13 @@ export function VeciConectaTab() {
             {CHANNELS.map((c) => (
               <div
                 key={c.id}
-                className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-2"
+                className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-2 flex flex-col items-center gap-1"
               >
-                <div>{c.icon}</div>
-                <div className="mt-0.5 truncate">{c.name}</div>
+                <ChannelIcon
+                  channelId={c.id}
+                  className="w-4 h-4 text-[#0B1C38]"
+                />
+                <div className="truncate max-w-full">{c.name}</div>
               </div>
             ))}
           </div>
@@ -712,7 +746,7 @@ export function VeciConectaTab() {
                   : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
               }`}
             >
-              <span>{channel.icon}</span>
+              <ChannelIcon channelId={channel.id} className="w-3.5 h-3.5 shrink-0" />
               <span>{channel.name}</span>
             </button>
           );
@@ -723,7 +757,10 @@ export function VeciConectaTab() {
       <div className="rounded-2xl bg-white border border-slate-200/90 px-3.5 py-2.5 shadow-xs space-y-1">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-extrabold text-[#0B1C38] flex items-center gap-1.5 truncate">
-            <span>{activeChannel.icon}</span>
+            <ChannelIcon
+              channelId={activeChannel.id}
+              className="w-4 h-4 text-[#12855F] shrink-0"
+            />
             <span className="truncate"># {activeChannel.name}</span>
           </h2>
 
@@ -783,7 +820,9 @@ export function VeciConectaTab() {
 
           {!loadingMessages && !fetchError && messages.length === 0 && (
             <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-1.5">
-              <span className="text-3xl">{activeChannel.icon}</span>
+              <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 text-[#0B1C38] flex items-center justify-center shadow-xs">
+                <ChannelIcon channelId={activeChannel.id} className="w-5 h-5" />
+              </div>
               <p className="text-xs font-extrabold text-[#0B1C38]">
                 Aún no hay mensajes en #{activeChannel.name}
               </p>
@@ -845,13 +884,16 @@ export function VeciConectaTab() {
                           {authorName}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${
+                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${
                             isOwn
                               ? authorRank.darkBadgeClass
                               : authorRank.badgeClass
                           }`}
                         >
-                          <span aria-hidden="true">{authorRank.emoji}</span>
+                          <NeighborRankIcon
+                            rankId={authorRank.id}
+                            className="w-2.5 h-2.5 shrink-0"
+                          />
                           <span>{authorRank.label}</span>
                         </span>
                         {authorIsAdmin && (
@@ -937,16 +979,19 @@ export function VeciConectaTab() {
           {userIsMuted ? (
             <div
               role="alert"
-              className="rounded-2xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-xs text-amber-950 font-semibold leading-relaxed"
+              className="rounded-2xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-xs text-amber-950 font-semibold leading-relaxed flex items-start gap-2"
             >
-              🔇 Estás silenciado en VeciConecta{" "}
-              {profile?.muted_until ? (
-                <strong>{formatMutedUntil(profile.muted_until)}</strong>
-              ) : (
-                <strong>por un administrador</strong>
-              )}
-              . Puedes leer los canales, pero el envío de mensajes e imágenes
-              está deshabilitado.
+              <VolumeOffSvgIcon className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+              <span>
+                Estás silenciado en VeciConecta{" "}
+                {profile?.muted_until ? (
+                  <strong>{formatMutedUntil(profile.muted_until)}</strong>
+                ) : (
+                  <strong>por un administrador</strong>
+                )}
+                . Puedes leer los canales, pero el envío de mensajes e imágenes
+                está deshabilitado.
+              </span>
             </div>
           ) : (
             <form onSubmit={handleSendMessage} className="space-y-2">
@@ -1050,7 +1095,7 @@ export function VeciConectaTab() {
                   disabled={sending || compressingImage}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B1C38]/6 hover:bg-[#0B1C38]/12 border border-[#0B1C38]/15 text-[#0B1C38] py-2 px-3 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
                 >
-                  <span aria-hidden="true">📷</span>
+                  <CameraSvgIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>{imageFile ? "Tomar otra" : "Tomar foto"}</span>
                 </button>
 
@@ -1060,7 +1105,7 @@ export function VeciConectaTab() {
                   disabled={sending || compressingImage}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#0B1C38] py-2 px-3 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
                 >
-                  <span aria-hidden="true">🖼️</span>
+                  <GalleryImageSvgIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>{imageFile ? "Cambiar imagen" : "Subir imagen"}</span>
                 </button>
               </div>
@@ -1087,8 +1132,9 @@ export function VeciConectaTab() {
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="inline-block rounded-full bg-[#0B1C38] text-white px-2.5 py-0.5 text-[10px] font-extrabold mb-1">
-                  🛡️ Moderación [Admin]
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1C38] text-white px-2.5 py-0.5 text-[10px] font-extrabold mb-1">
+                  <ShieldRankSvgIcon className="w-3 h-3 shrink-0" />
+                  <span>Moderación [Admin]</span>
                 </span>
                 <h3
                   id="mod-sheet-title"
@@ -1097,9 +1143,12 @@ export function VeciConectaTab() {
                   {moderatingAuthor?.full_name || "Vecino"}
                 </h3>
                 {moderatingAuthorMuted && (
-                  <p className="text-[11px] font-semibold text-amber-800 mt-0.5">
-                    🔇 Silenciado{" "}
-                    {formatMutedUntil(moderatingAuthor?.muted_until)}
+                  <p className="text-[11px] font-semibold text-amber-800 mt-0.5 inline-flex items-center gap-1">
+                    <VolumeOffSvgIcon className="w-3 h-3 shrink-0" />
+                    <span>
+                      Silenciado{" "}
+                      {formatMutedUntil(moderatingAuthor?.muted_until)}
+                    </span>
                   </p>
                 )}
               </div>
@@ -1121,17 +1170,19 @@ export function VeciConectaTab() {
               type="button"
               disabled={moderationBusy}
               onClick={() => void handleDeleteMessage(moderatingMessage)}
-              className="w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3.5 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+              className="w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3.5 text-xs font-extrabold transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
             >
-              🗑️ Eliminar este mensaje
+              <TrashBinLidIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>Eliminar este mensaje</span>
             </button>
 
             {/* User moderation (only for other accounts) */}
             {moderatingMessage.author_id !== user.id && (
               <>
                 <div className="rounded-2xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-2.5">
-                  <div className="text-xs font-extrabold text-amber-950">
-                    🔇 Silenciar en VeciConecta (`muted_until`)
+                  <div className="text-xs font-extrabold text-amber-950 inline-flex items-center gap-1.5">
+                    <VolumeOffSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Silenciar en VeciConecta (`muted_until`)</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1192,17 +1243,19 @@ export function VeciConectaTab() {
                           "unmute"
                         )
                       }
-                      className="w-full rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="w-full rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 py-2 text-xs font-bold cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                     >
-                      🔊 Quitar silencio
+                      <VolumeOnSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Quitar silencio</span>
                     </button>
                   )}
                 </div>
 
                 {/* Ban indefinitely */}
                 <div className="rounded-2xl bg-red-50 border border-red-200 p-3.5 space-y-2">
-                  <div className="text-xs font-extrabold text-red-900">
-                    🚫 Banear cuenta indefinidamente (`is_banned = true`)
+                  <div className="text-xs font-extrabold text-red-900 inline-flex items-center gap-1.5">
+                    <BanSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Banear cuenta indefinidamente (`is_banned = true`)</span>
                   </div>
                   {!confirmBanStep ? (
                     <button

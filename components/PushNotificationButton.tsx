@@ -11,6 +11,7 @@ import {
   syncExistingSubscriptionUser,
   type PushSupportState,
 } from "@/lib/pushNotifications";
+import { BellOffSvgIcon, BellSvgIcon } from "@/components/icons/VillaIcons";
 
 interface PushNotificationButtonProps {
   variant?: "banner" | "card";
@@ -149,8 +150,9 @@ export function PushNotificationButton({
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
         <div className="min-w-0">
-          <div className="text-xs font-extrabold text-[#0B1C38]">
-            🔔 Alertas de eventos en VillaNoticias
+          <div className="text-xs font-extrabold text-[#0B1C38] flex items-center gap-1.5">
+            <BellSvgIcon className="w-3.5 h-3.5 text-[#12855F] shrink-0" />
+            <span>Alertas de eventos en VillaNoticias</span>
           </div>
           <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
             {isSubscribed
@@ -169,7 +171,7 @@ export function PushNotificationButton({
           type="button"
           disabled={busy || isUnsupported}
           onClick={() => void handleClick()}
-          className={`w-full rounded-xl py-2.5 px-3 text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed ${
+          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed ${
             isSubscribed
               ? "bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#12855F]"
               : isDenied
@@ -179,13 +181,20 @@ export function PushNotificationButton({
                   : "bg-[#0B1C38] hover:bg-[#142e59] text-white shadow-xs"
           }`}
         >
-          {busy
-            ? "Activando notificaciones..."
-            : isSubscribed
-              ? "Notificaciones activadas ✓"
-              : isDenied
-                ? "🔕 Notificaciones bloqueadas (ver cómo activar)"
-                : "🔔 Activar notificaciones de eventos"}
+          {isDenied ? (
+            <BellOffSvgIcon className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <BellSvgIcon className="w-3.5 h-3.5 shrink-0" />
+          )}
+          <span>
+            {busy
+              ? "Activando notificaciones..."
+              : isSubscribed
+                ? "Notificaciones activadas ✓"
+                : isDenied
+                  ? "Notificaciones bloqueadas (ver cómo activar)"
+                  : "Activar notificaciones de eventos"}
+          </span>
         </button>
 
         {feedbackBox}
@@ -209,7 +218,11 @@ export function PushNotificationButton({
                 : "bg-white hover:bg-slate-50 border-[#0B1C38]/20 text-[#0B1C38] shadow-xs"
         }`}
       >
-        <span aria-hidden="true">{isDenied ? "🔕" : "🔔"}</span>
+        {isDenied ? (
+          <BellOffSvgIcon className="w-4 h-4 shrink-0" />
+        ) : (
+          <BellSvgIcon className="w-4 h-4 shrink-0" />
+        )}
         <span>
           {busy
             ? "Activando notificaciones..."

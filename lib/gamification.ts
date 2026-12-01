@@ -11,6 +11,7 @@ export interface NeighborRankInfo {
   emoji: string;
   label: string;
   minPoints: number;
+  nextRankId: NeighborRankId | null;
   nextRankPoints: number | null;
   nextRankLabel: string | null;
   nextRankEmoji: string | null;
@@ -104,6 +105,7 @@ export function getNeighborRank(rawPoints?: number | null): NeighborRankInfo {
   if (!next) {
     return {
       ...current,
+      nextRankId: null,
       nextRankPoints: null,
       nextRankLabel: null,
       nextRankEmoji: null,
@@ -121,6 +123,7 @@ export function getNeighborRank(rawPoints?: number | null): NeighborRankInfo {
 
   return {
     ...current,
+    nextRankId: next.id,
     nextRankPoints: next.minPoints,
     nextRankLabel: next.label,
     nextRankEmoji: next.emoji,
@@ -150,6 +153,7 @@ export function resolveNeighborRank(
     if (!next) {
       return {
         ...byStored,
+        nextRankId: null,
         nextRankPoints: null,
         nextRankLabel: null,
         nextRankEmoji: null,
@@ -159,6 +163,7 @@ export function resolveNeighborRank(
     }
     return {
       ...byStored,
+      nextRankId: next.id,
       nextRankPoints: next.minPoints,
       nextRankLabel: next.label,
       nextRankEmoji: next.emoji,

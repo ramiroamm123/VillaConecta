@@ -15,6 +15,14 @@ import {
   type SavedLastLocation,
   type SavedOfflineRoute,
 } from "@/lib/lastLocation";
+import {
+  ClipboardSvgIcon,
+  CompassDirectionIcon,
+  MapPinSvgIcon,
+  SignalOffIcon,
+  SirenBeaconIcon,
+  WalkSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 interface SinSenalModalProps {
   open: boolean;
@@ -226,9 +234,10 @@ export function SinSenalModal({
             </div>
             <h2
               id="sin-senal-title"
-              className="text-lg font-extrabold text-[#0B1C38] leading-snug"
+              className="text-lg font-extrabold text-[#0B1C38] leading-snug inline-flex items-center gap-2"
             >
-              ⚡ Modo Sin Señal — Apagón
+              <SignalOffIcon className="w-5 h-5 shrink-0 text-amber-700" />
+              <span>Modo Sin Señal — Apagón</span>
             </h2>
           </div>
 
@@ -258,8 +267,8 @@ export function SinSenalModal({
                   iluminación de respaldo y vigilancia privada).
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-[#18A878]/20 border border-[#18A878]/50 flex items-center justify-center text-lg shrink-0">
-                📍
+              <div className="w-10 h-10 rounded-xl bg-[#18A878]/20 border border-[#18A878]/50 flex items-center justify-center text-emerald-300 shrink-0">
+                <MapPinSvgIcon className="w-5 h-5" />
               </div>
             </div>
           </div>
@@ -300,7 +309,7 @@ export function SinSenalModal({
                 </div>
                 <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-600">
                   <span>
-                    🕒 Guardada{" "}
+                    Guardada{" "}
                     <strong className="text-[#0B1C38]">
                       {nowMs > 0
                         ? formatRelativeTimeEs(lastLocation.savedAt, nowMs)
@@ -308,9 +317,12 @@ export function SinSenalModal({
                     </strong>
                   </span>
                   {displayedRoute ? (
-                    <span className="font-bold text-[#12855F]">
-                      🚶 {formatDistanceEs(displayedRoute.distanceMeters)} · ~
-                      {displayedRoute.durationMinutes} min
+                    <span className="font-bold text-[#12855F] inline-flex items-center gap-1">
+                      <WalkSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {formatDistanceEs(displayedRoute.distanceMeters)} · ~
+                        {displayedRoute.durationMinutes} min
+                      </span>
                     </span>
                   ) : directDistanceMeters !== null ? (
                     <span className="font-semibold text-[#12855F]">
@@ -652,8 +664,8 @@ export function SinSenalModal({
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-xs font-extrabold text-[#0B1C38] flex items-center gap-1.5">
-                  <span>🧭</span> Indicaciones de calles hacia el C.C. Villa
-                  Carolina
+                  <CompassDirectionIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+                  <span>Indicaciones de calles hacia el C.C. Villa Carolina</span>
                 </h3>
                 <span className="text-[11px] font-extrabold text-[#12855F]">
                   {formatDistanceEs(displayedRoute.distanceMeters)} · ~
@@ -687,7 +699,8 @@ export function SinSenalModal({
           {/* Neighborhood Protocol */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h3 className="text-sm font-extrabold text-[#0B1C38] mb-3 flex items-center gap-1.5">
-              <span>📋</span> Protocolo vecinal ante apagones
+              <ClipboardSvgIcon className="w-4 h-4 shrink-0 text-[#12855F]" />
+              <span>Protocolo vecinal ante apagones</span>
             </h3>
             <ol className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
               <li className="flex gap-2.5">
@@ -739,9 +752,10 @@ export function SinSenalModal({
                 onClose();
                 onOpenCuadrante();
               }}
-              className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white py-3 px-4 text-xs font-bold shadow-xs transition cursor-pointer"
+              className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white py-3 px-4 text-xs font-bold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
-              🚨 Ir al Cuadrante / GPS
+              <SirenBeaconIcon className="w-4 h-4 shrink-0" />
+              <span>Ir al Cuadrante / GPS</span>
             </button>
             <button
               type="button"

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { MapReport } from "@/lib/mapReports";
+import { ClipboardSvgIcon, SparklesSvgIcon } from "@/components/icons/VillaIcons";
 
 interface GeminiRequestModalProps {
   open: boolean;
@@ -110,7 +111,8 @@ export function GeminiRequestModal({
         <div className="flex items-start justify-between gap-3 shrink-0">
           <div>
             <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 px-2.5 py-0.5 text-[10px] font-bold mb-1">
-              ✨ Gemini API · Solicitud formal ciudadana
+              <SparklesSvgIcon className="w-3 h-3 shrink-0" />
+              <span>Gemini API · Solicitud formal ciudadana</span>
             </span>
             <h3
               id="gemini-request-title"
@@ -173,9 +175,16 @@ export function GeminiRequestModal({
             type="button"
             onClick={handleCopy}
             disabled={!generatedText || loading}
-            className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] disabled:opacity-50 text-white py-3 px-4 text-xs font-extrabold transition cursor-pointer"
+            className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] disabled:opacity-50 text-white py-3 px-4 text-xs font-extrabold transition cursor-pointer inline-flex items-center justify-center gap-1.5"
           >
-            {copied ? "✓ ¡Solicitud copiada!" : "📋 Copiar solicitud"}
+            {copied ? (
+              <span>✓ ¡Solicitud copiada!</span>
+            ) : (
+              <>
+                <ClipboardSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Copiar solicitud</span>
+              </>
+            )}
           </button>
         </div>
       </div>
