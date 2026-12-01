@@ -74,6 +74,13 @@ const FEATURES = [
       "Entérate de eventos comunitarios, jornadas y avisos importantes de Villa Carolina.",
     accent: "bg-amber-50 border-amber-200/80 text-amber-900",
   },
+  {
+    icon: "🎁",
+    title: "VillaBeneficios (Gana y Redime)",
+    description:
+      "Gana puntos cada vez que tus reportes en el mapa sean aprobados, sube de rango vecinal y canjea tus puntos por descuentos y bonos exclusivos en negocios locales de Villa Carolina.",
+    accent: "bg-purple-50 border-purple-200/80 text-purple-900",
+  },
 ] as const;
 
 export function PwaOnboardingModal({
@@ -253,12 +260,12 @@ export function PwaOnboardingModal({
           {step === 1 && (
             <>
               <div className="flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/90 shadow-md p-2 flex items-center justify-center mb-2">
+                <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/90 shadow-md p-1.5 flex items-center justify-center mb-1.5">
                   <Image
                     src="/logo-mark.png"
                     alt="Logo oficial de VillaConecta"
-                    width={48}
-                    height={48}
+                    width={42}
+                    height={42}
                     unoptimized
                     priority
                     className="w-full h-full object-contain"
@@ -267,13 +274,13 @@ export function PwaOnboardingModal({
 
                 <h2
                   id="pwa-onboarding-title"
-                  className="text-lg font-extrabold tracking-tight text-[#0B1C38] leading-snug"
+                  className="text-base sm:text-lg font-extrabold tracking-tight text-[#0B1C38] leading-snug"
                 >
                   Bienvenido a{" "}
                   <span className="text-[#0B1C38]">Villa</span>
                   <span className="text-[#18A878]">Conecta</span>
                 </h2>
-                <p className="text-[11.5px] text-slate-600 leading-relaxed mt-1.5 max-w-sm">
+                <p className="text-[11px] text-slate-600 leading-snug mt-1 max-w-sm">
                   La plataforma comunitaria hecha por y para los vecinos de
                   Villa Carolina. Nuestro objetivo es conectar al barrio para
                   cuidarnos entre todos, mantener limpias nuestras calles y
@@ -281,27 +288,27 @@ export function PwaOnboardingModal({
                 </p>
               </div>
 
-              {/* 3 compact feature cards */}
-              <div className="space-y-2">
+              {/* 4 compact feature cards in a clean 2x2 grid */}
+              <div className="grid grid-cols-2 gap-2">
                 {FEATURES.map((item) => (
                   <div
                     key={item.title}
-                    className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-2.5 flex items-start gap-2.5"
+                    className="rounded-2xl border border-slate-200/90 bg-slate-50/75 p-2.5 flex flex-col gap-1.5"
                   >
-                    <div
-                      aria-hidden="true"
-                      className={`w-9 h-9 rounded-xl border flex items-center justify-center text-base shrink-0 ${item.accent}`}
-                    >
-                      {item.icon}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-xs font-extrabold text-[#0B1C38]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <div
+                        aria-hidden="true"
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center text-sm shrink-0 ${item.accent}`}
+                      >
+                        {item.icon}
+                      </div>
+                      <h3 className="text-[11px] font-extrabold text-[#0B1C38] leading-tight">
                         {item.title}
                       </h3>
-                      <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                        {item.description}
-                      </p>
                     </div>
+                    <p className="text-[10px] text-slate-600 leading-snug">
+                      {item.description}
+                    </p>
                   </div>
                 ))}
               </div>
