@@ -182,12 +182,17 @@ export function VillaNoticiasTab() {
   const [pendingPopupChoices, setPendingPopupChoices] = useState<
     Record<string, boolean>
   >({});
+  const [pendingImportantChoices, setPendingImportantChoices] = useState<
+    Record<string, boolean>
+  >({});
   const [moderatingId, setModeratingId] = useState<string | null>(null);
 
-  // Submit form modal state
+  // Submit / Edit form modal state
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [editingPost, setEditingPost] = useState<NewsPost | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formDescription, setFormDescription] = useState("");
+  const [formLocation, setFormLocation] = useState("");
   const [formCategory, setFormCategory] = useState<NewsCategory>("general");
   const [formStartsAt, setFormStartsAt] = useState<string>(() =>
     getLocalNowInput()
@@ -199,6 +204,7 @@ export function VillaNoticiasTab() {
   const [formPreviewUrl, setFormPreviewUrl] = useState<string>("");
   const [adminApproveNow, setAdminApproveNow] = useState(true);
   const [adminMakePopup, setAdminMakePopup] = useState(false);
+  const [adminMakeImportant, setAdminMakeImportant] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -243,11 +249,12 @@ export function VillaNoticiasTab() {
           }));
           setApprovedPosts(normalized);
 
-          // Active priority popup: is_popup = true and currently "en_curso" (starts_at <= now < expires_at)
+          // Active priority popup: is_popup = true (non-important, since ImportantEventModal handles is_important globally)
           const activePopup =
             normalized.find(
               (p) =>
                 p.is_popup &&
+                !p.is_important &&
                 p.expires_at &&
                 getTemporalStatus(p, currentNow) === "en_curso"
             ) ?? null;
@@ -400,11 +407,49 @@ export function VillaNoticiasTab() {
       return;
     }
     const nowInput = getLocalNowInput();
+    setEditingPost(null);
     setFormError(null);
+    setFormTitle("");
+    setFormDescription("");
+    setFormLocation("");
+    setFormCategory("general");
     setFormStartsAt(nowInput);
     setFormExpiresAt(addHoursToInput(nowInput, 24));
+    setFormFile(null);
+    if (formPreviewUrl && formPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(formPreviewUrl);
+    }
+    setFormPreviewUrl("");
     setAdminApproveNow(isAdmin);
     setAdminMakePopup(false);
+    setAdminMakeImportant(false);
+    setShowSubmitModal(true);
+  };
+
+  const handleOpenEditModal = (post: NewsPost) => {
+    if (!isAdmin) return;
+    setEditingPost(post);
+    setFormError(null);
+    setFormTitle(post.title);
+    setFormDescription(post.description ?? "");
+    setFormLocation(post.location ?? "");
+    setFormCategory(normalizeCategory(post.category));
+    const startVal = post.starts_at
+      ? toLocalDateTimeValue(new Date(post.starts_at))
+      : toLocalDateTimeValue(new Date(post.created_at));
+    const endVal = post.expires_at
+      ? toLocalDateTimeValue(new Date(post.expires_at))
+      : addHoursToInput(startVal, 24);
+    setFormStartsAt(startVal);
+    setFormExpiresAt(endVal);
+    setFormFile(null);
+    if (formPreviewUrl && formPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(formPreviewUrl);
+    }
+    setFormPreviewUrl(post.image_url ?? "");
+    setAdminApproveNow(post.status === "approved");
+    setAdminMakePopup(Boolean(post.is_popup));
+    setAdminMakeImportant(Boolean(post.is_important));
     setShowSubmitModal(true);
   };
 
@@ -417,6 +462,7 @@ export function VillaNoticiasTab() {
 
     const cleanTitle = formTitle.trim();
     const cleanDescription = formDescription.trim();
+    const cleanLocation = formLocation.trim();
     if (!cleanTitle || !cleanDescription || !formStartsAt || !formExpiresAt) {
       setFormError(
         "Completa el nombre, descripción breve, inicio y finalización."
@@ -446,7 +492,11 @@ export function VillaNoticiasTab() {
     setFormError(null);
 
     try {
-      let uploadedImageUrl: string | null = null;
+      let uploadedImageUrl: string | null = editingPost
+        ? formPreviewUrl
+          ? editingPost.image_url
+          : null
+        : null;
 
       if (formFile) {
         const ext = formFile.name.split(".").pop()?.toLowerCase() || "jpg";
@@ -478,8 +528,9 @@ export function VillaNoticiasTab() {
 
       const publishAsApproved = isAdmin && adminApproveNow;
       const publishAsPopup = publishAsApproved && adminMakePopup;
+      const publishAsImportant = isAdmin && adminMakeImportant;
 
-      const { error: insertError } = await supabase.from("news_posts").insert({
+      const basePayload: Record<string, unknown> = {
         title: cleanTitle,
         description: cleanDescription,
         category: formCategory,
@@ -488,34 +539,84 @@ export function VillaNoticiasTab() {
         image_url: uploadedImageUrl,
         status: publishAsApproved ? "approved" : "pending",
         is_popup: publishAsPopup,
-        author_id: user.id,
-      });
+        is_important: publishAsImportant,
+      };
+      if (cleanLocation) {
+        basePayload.location = cleanLocation;
+      } else if (editingPost?.location) {
+        basePayload.location = null;
+      }
 
-      if (insertError) {
+      const writePost = async (payload: Record<string, unknown>) => {
+        if (editingPost) {
+          return supabase
+            .from("news_posts")
+            .update(payload)
+            .eq("id", editingPost.id);
+        }
+        return supabase.from("news_posts").insert({
+          ...payload,
+          author_id: user.id,
+        });
+      };
+
+      let { error: saveError } = await writePost(basePayload);
+
+      // Graceful fallback if optional `location` column hasn't been added yet
+      if (
+        saveError &&
+        "location" in basePayload &&
+        saveError.message.toLowerCase().includes("location")
+      ) {
+        const fallbackPayload = { ...basePayload };
+        delete fallbackPayload.location;
+        const retry = await writePost(fallbackPayload);
+        saveError = retry.error;
+      }
+
+      if (saveError) {
+        if (saveError.message.toLowerCase().includes("is_important")) {
+          setFormError(
+            'Falta la columna "is_important" en Supabase. Ejecuta: ALTER TABLE public.news_posts ADD COLUMN IF NOT EXISTS is_important boolean DEFAULT false;'
+          );
+          return;
+        }
         setFormError(
-          `Error de Supabase al guardar: ${insertError.message}${
-            insertError.details ? ` (${insertError.details})` : ""
+          `Error de Supabase al guardar: ${saveError.message}${
+            saveError.details ? ` (${saveError.details})` : ""
           }`
         );
         return;
       }
 
+      const wasEditing = Boolean(editingPost);
+      setEditingPost(null);
       setFormTitle("");
       setFormDescription("");
+      setFormLocation("");
       setFormCategory("general");
       const freshNow = getLocalNowInput();
       setFormStartsAt(freshNow);
       setFormExpiresAt(addHoursToInput(freshNow, 24));
       setFormFile(null);
-      if (formPreviewUrl) URL.revokeObjectURL(formPreviewUrl);
+      if (formPreviewUrl && formPreviewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(formPreviewUrl);
+      }
       setFormPreviewUrl("");
       setAdminMakePopup(false);
+      setAdminMakeImportant(false);
       setShowSubmitModal(false);
 
       showToast(
-        publishAsApproved
-          ? "Evento/noticia publicado y aprobado correctamente."
-          : 'Tu publicación se guardó y quedó "Pendiente de revisión" por un administrador. Puedes ver su estado en tu pestaña de pendientes.'
+        wasEditing
+          ? publishAsImportant
+            ? "Evento actualizado y marcado como Importante (se mostrará en ventana emergente)."
+            : "Evento actualizado correctamente."
+          : publishAsApproved
+            ? publishAsImportant
+              ? "Evento importante publicado. Se mostrará como ventana emergente a los vecinos."
+              : "Evento/noticia publicado y aprobado correctamente."
+            : 'Tu publicación se guardó y quedó "Pendiente de revisión" por un administrador. Puedes ver su estado en tu pestaña de pendientes.'
       );
 
       if (!publishAsApproved) {
@@ -549,10 +650,12 @@ export function VillaNoticiasTab() {
           ? {
               status: "approved",
               is_popup: Boolean(pendingPopupChoices[postId]),
+              is_important: Boolean(pendingImportantChoices[postId]),
             }
           : {
               status: "rejected",
               is_popup: false,
+              is_important: false,
             };
 
       const { error } = await supabase
@@ -567,7 +670,9 @@ export function VillaNoticiasTab() {
 
       showToast(
         decision === "approved"
-          ? "Publicación aprobada y visible en VillaNoticias."
+          ? pendingImportantChoices[postId]
+            ? "Publicación aprobada como Evento Importante (ventana emergente activa)."
+            : "Publicación aprobada y visible en VillaNoticias."
           : "Solicitud rechazada."
       );
       triggerReload();
@@ -814,15 +919,22 @@ export function VillaNoticiasTab() {
               <article
                 key={post.id}
                 className={`rounded-3xl bg-white border p-4 shadow-xs space-y-2.5 ${
-                  isActiveNow
-                    ? "border-[#18A878]/70 ring-2 ring-[#18A878]/15"
-                    : isFinished
-                      ? "border-slate-200/80 opacity-85"
-                      : "border-slate-200/90"
+                  post.is_important && !isFinished
+                    ? "border-amber-400 ring-2 ring-red-200/70"
+                    : isActiveNow
+                      ? "border-[#18A878]/70 ring-2 ring-[#18A878]/15"
+                      : isFinished
+                        ? "border-slate-200/80 opacity-85"
+                        : "border-slate-200/90"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    {post.is_important && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-red-600 to-amber-500 text-white px-2.5 py-0.5 text-[10px] font-extrabold shadow-xs">
+                        <span aria-hidden="true">🚨</span> Importante
+                      </span>
+                    )}
                     {renderTemporalBadge(temporal)}
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
@@ -831,20 +943,38 @@ export function VillaNoticiasTab() {
                     >
                       {CATEGORY_LABELS[post.category]}
                     </span>
-                    {post.is_popup && isActiveNow && (
+                    {post.is_popup && isActiveNow && !post.is_important && (
                       <span className="rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-bold">
                         📢 Prioritario
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    {formatDateTimeEs(post.created_at)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-slate-400 font-medium">
+                      {formatDateTimeEs(post.created_at)}
+                    </span>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(post)}
+                        className="rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1C38] px-2 py-0.5 text-[10px] font-bold transition cursor-pointer"
+                      >
+                        ✏️ Editar
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <h3 className="text-sm font-extrabold text-[#0B1C38] leading-snug">
                   {post.title}
                 </h3>
+
+                {post.location && (
+                  <p className="text-[11px] font-bold text-[#12855F] flex items-center gap-1">
+                    <span aria-hidden="true">📍</span>
+                    <span>{post.location}</span>
+                  </p>
+                )}
 
                 {post.description && (
                   <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
@@ -977,20 +1107,40 @@ export function VillaNoticiasTab() {
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0B1C38] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={makePopup}
-                    onChange={(e) =>
-                      setPendingPopupChoices((prev) => ({
-                        ...prev,
-                        [post.id]: e.target.checked,
-                      }))
-                    }
-                    className="w-4 h-4 accent-[#0B1C38] rounded"
-                  />
-                  <span>Mostrar como pop-up prioritario al aprobar</span>
-                </label>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(pendingImportantChoices[post.id])}
+                      onChange={(e) =>
+                        setPendingImportantChoices((prev) => ({
+                          ...prev,
+                          [post.id]: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-red-600 rounded"
+                    />
+                    <span>
+                      🚨 Marcar como evento importante (ventana emergente al abrir
+                      la app)
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0B1C38] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={makePopup}
+                      onChange={(e) =>
+                        setPendingPopupChoices((prev) => ({
+                          ...prev,
+                          [post.id]: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-[#0B1C38] rounded"
+                    />
+                    <span>Mostrar como pop-up prioritario al aprobar</span>
+                  </label>
+                </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1234,12 +1384,16 @@ export function VillaNoticiasTab() {
                   id="submit-news-title"
                   className="text-base font-extrabold text-[#0B1C38]"
                 >
-                  📰 Subir evento o noticia
+                  {editingPost
+                    ? "✏️ Editar evento o noticia"
+                    : "📰 Subir evento o noticia"}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {isAdmin
-                    ? "Como Admin puedes publicar aprobado de inmediato y activar pop-up."
-                    : "Tu publicación pasará a revisión de un Admin antes de publicarse."}
+                  {editingPost
+                    ? "Modifica los detalles o marca el evento como Importante para avisar a los vecinos."
+                    : isAdmin
+                      ? "Como Admin puedes publicar aprobado de inmediato y marcar eventos importantes."
+                      : "Tu publicación pasará a revisión de un Admin antes de publicarse."}
                 </p>
               </div>
               <button
@@ -1297,6 +1451,24 @@ export function VillaNoticiasTab() {
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Describe los detalles principales, lugar y recomendaciones para los vecinos..."
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-[#0B1C38] focus:outline-none focus:ring-2 focus:ring-[#18A878] resize-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="news-location"
+                  className="block text-xs font-bold text-[#0B1C38] mb-1"
+                >
+                  Lugar del evento (opcional)
+                </label>
+                <input
+                  id="news-location"
+                  type="text"
+                  maxLength={120}
+                  value={formLocation}
+                  onChange={(e) => setFormLocation(e.target.value)}
+                  placeholder="Ej. Parque Villa Carolina / Cancha múltiple"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-[#0B1C38] focus:outline-none focus:ring-2 focus:ring-[#18A878]"
                 />
               </div>
 
@@ -1418,7 +1590,7 @@ export function VillaNoticiasTab() {
 
               {/* Admin-only publish controls */}
               {isAdmin && (
-                <div className="rounded-2xl bg-[#0B1C38]/5 border border-[#0B1C38]/15 p-3.5 space-y-2">
+                <div className="rounded-2xl bg-[#0B1C38]/5 border border-[#0B1C38]/15 p-3.5 space-y-2.5">
                   <div className="text-[11px] font-extrabold text-[#0B1C38]">
                     Opciones de [Admin]
                   </div>
@@ -1428,7 +1600,10 @@ export function VillaNoticiasTab() {
                       checked={adminApproveNow}
                       onChange={(e) => {
                         setAdminApproveNow(e.target.checked);
-                        if (!e.target.checked) setAdminMakePopup(false);
+                        if (!e.target.checked) {
+                          setAdminMakePopup(false);
+                          setAdminMakeImportant(false);
+                        }
                       }}
                       className="w-4 h-4 accent-[#18A878]"
                     />
@@ -1436,18 +1611,35 @@ export function VillaNoticiasTab() {
                   </label>
 
                   {adminApproveNow && (
-                    <label className="flex items-center gap-2 text-xs font-semibold text-[#0B1C38] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={adminMakePopup}
-                        onChange={(e) => setAdminMakePopup(e.target.checked)}
-                        className="w-4 h-4 accent-[#0B1C38]"
-                      />
-                      <span>
-                        Activar como pop-up prioritario central (mientras esté
-                        en curso)
-                      </span>
-                    </label>
+                    <>
+                      <label className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2.5 text-xs font-bold text-amber-950 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={adminMakeImportant}
+                          onChange={(e) =>
+                            setAdminMakeImportant(e.target.checked)
+                          }
+                          className="w-4 h-4 mt-0.5 accent-red-600 shrink-0"
+                        />
+                        <span className="leading-snug">
+                          🚨 Marcar como evento importante (ventana emergente al
+                          abrir la app)
+                        </span>
+                      </label>
+
+                      <label className="flex items-center gap-2 text-xs font-semibold text-[#0B1C38] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={adminMakePopup}
+                          onChange={(e) => setAdminMakePopup(e.target.checked)}
+                          className="w-4 h-4 accent-[#0B1C38]"
+                        />
+                        <span>
+                          Activar como pop-up prioritario dentro de
+                          VillaNoticias
+                        </span>
+                      </label>
+                    </>
                   )}
                 </div>
               )}
@@ -1464,7 +1656,10 @@ export function VillaNoticiasTab() {
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowSubmitModal(false)}
+                  onClick={() => {
+                    setShowSubmitModal(false);
+                    setEditingPost(null);
+                  }}
                   className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-3 px-4 text-xs font-bold cursor-pointer"
                 >
                   Cancelar
@@ -1475,10 +1670,12 @@ export function VillaNoticiasTab() {
                   className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] disabled:opacity-60 text-white py-3 px-4 text-xs font-extrabold transition cursor-pointer"
                 >
                   {submitting
-                    ? "Publicando..."
-                    : isAdmin && adminApproveNow
-                      ? "Publicar ahora"
-                      : "Enviar a aprobación"}
+                    ? "Guardando..."
+                    : editingPost
+                      ? "Guardar cambios"
+                      : isAdmin && adminApproveNow
+                        ? "Publicar ahora"
+                        : "Enviar a aprobación"}
                 </button>
               </div>
             </form>

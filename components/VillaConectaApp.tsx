@@ -8,6 +8,7 @@ import { SinSenalModal } from "@/components/modals/SinSenalModal";
 import { CuadranteModal } from "@/components/modals/CuadranteModal";
 import { AuthModal } from "@/components/modals/AuthModal";
 import { PwaOnboardingModal } from "@/components/modals/PwaOnboardingModal";
+import { ImportantEventModal } from "@/components/modals/ImportantEventModal";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -30,6 +31,10 @@ function VillaConectaShell() {
   const [activeTab, setActiveTab] = useState<AppTab>("mapas");
   const [sinSenalOpen, setSinSenalOpen] = useState(false);
   const [cuadranteOpen, setCuadranteOpen] = useState(false);
+  const [pwaOnboardingState, setPwaOnboardingState] = useState<{
+    open: boolean;
+    settled: boolean;
+  }>({ open: false, settled: false });
   const [isOffline, setIsOffline] = useState(false);
   const [lastLocation, setLastLocation] = useState<SavedLastLocation | null>(
     null
@@ -242,7 +247,11 @@ function VillaConectaShell() {
       />
 
       <AuthModal />
-      <PwaOnboardingModal />
+      <PwaOnboardingModal onVisibilityChange={setPwaOnboardingState} />
+      <ImportantEventModal
+        blocked={!pwaOnboardingState.settled || pwaOnboardingState.open}
+        onGoToNoticias={() => setActiveTab("noticias")}
+      />
     </div>
   );
 }

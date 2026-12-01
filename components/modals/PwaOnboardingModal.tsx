@@ -47,14 +47,25 @@ function persistIntroSeen(): void {
   }
 }
 
-export function PwaOnboardingModal() {
+interface PwaOnboardingModalProps {
+  onVisibilityChange?: (state: { open: boolean; settled: boolean }) => void;
+}
+
+export function PwaOnboardingModal({
+  onVisibilityChange,
+}: PwaOnboardingModalProps = {}) {
   const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [platform, setPlatform] = useState<GuidePlatform>("android");
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installingNative, setInstallingNative] = useState(false);
   const evaluatedRef = useRef(false);
+
+  useEffect(() => {
+    onVisibilityChange?.({ open: open && !user, settled });
+  }, [open, user, settled, onVisibilityChange]);
 
   const handleDismiss = useCallback(() => {
     persistIntroSeen();
@@ -95,12 +106,16 @@ export function PwaOnboardingModal() {
 
     // Never open for signed-in users, already-installed standalone PWAs, or repeat visits
     if (user || isStandaloneMode() || hasAlreadySeenIntro()) {
-      return;
+      const settleTimer = window.setTimeout(() => setSettled(true), 0);
+      return () => window.clearTimeout(settleTimer);
     }
 
     const timer = window.setTimeout(() => {
       // Double-check standalone right before opening
-      if (isStandaloneMode()) return;
+      if (isStandaloneMode()) {
+        setSettled(true);
+        return;
+      }
 
       const isIosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
       setPlatform(isIosDevice ? "ios" : "android");
@@ -108,6 +123,7 @@ export function PwaOnboardingModal() {
       // Mark immediately when mounted on screen so it never appears more than once
       persistIntroSeen();
       setOpen(true);
+      setSettled(true);
     }, 0);
 
     return () => window.clearTimeout(timer);

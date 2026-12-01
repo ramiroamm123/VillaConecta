@@ -63,11 +63,13 @@ export interface NewsPost {
   title: string;
   description: string | null;
   category: NewsCategory;
+  location?: string | null;
   image_url: string | null;
   starts_at?: string | null;
   expires_at: string | null;
   status: NewsStatus;
   is_popup: boolean;
+  is_important?: boolean;
   author_id?: string | null;
   created_at: string;
 }
