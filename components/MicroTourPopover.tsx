@@ -1,9 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { AppTab } from "@/components/BottomNav";
+import type { MapMode } from "@/lib/mapReports";
+import {
+  BellSvgIcon,
+  CommunityChatIcon,
+  CompassDirectionIcon,
+  DebrisBricksIcon,
+  GiftSvgIcon,
+  MapPinSvgIcon,
+  NewspaperSvgIcon,
+  RecycleTriangleIcon,
+  ShieldRankSvgIcon,
+  SignalOffIcon,
+  SirenBeaconIcon,
+  StreetLampIcon,
+  TrashBinLidIcon,
+  UserSvgIcon,
+} from "@/components/icons/VillaIcons";
 
 export const MICRO_TOUR_SEEN_KEY = "villaconecta_micro_tour_seen_v1";
+
+export type MicroTourStepId = "1a" | "1b" | "1c" | "2" | "3" | "4";
+
+export const MICRO_TOUR_ORDER: MicroTourStepId[] = [
+  "1a",
+  "1b",
+  "1c",
+  "2",
+  "3",
+  "4",
+];
 
 export function hasSeenMicroTour(): boolean {
   if (typeof window === "undefined") return true;
@@ -23,38 +51,35 @@ export function markMicroTourSeen(): void {
   }
 }
 
-type TourStepIndex = 0 | 1 | 2 | 3;
+export function getTabForTourStep(step: MicroTourStepId): AppTab {
+  if (step === "1a" || step === "1b" || step === "1c") return "mapas";
+  if (step === "2") return "chat";
+  if (step === "3") return "noticias";
+  return "beneficios";
+}
 
-const STEP_TABS: Record<TourStepIndex, AppTab> = {
-  0: "mapas",
-  1: "chat",
-  2: "noticias",
-  3: "beneficios",
-};
+function getMainStepNumber(step: MicroTourStepId): 1 | 2 | 3 | 4 {
+  if (step === "1a" || step === "1b" || step === "1c") return 1;
+  if (step === "2") return 2;
+  if (step === "3") return 3;
+  return 4;
+}
 
 interface MicroTourPopoverProps {
   open: boolean;
+  step: MicroTourStepId;
+  activeMapMode: MapMode;
+  onStepChange: (next: MicroTourStepId) => void;
   onClose: () => void;
-  onChangeTab: (tab: AppTab) => void;
 }
 
 export function MicroTourPopover({
   open,
+  step,
+  activeMapMode,
+  onStepChange,
   onClose,
-  onChangeTab,
 }: MicroTourPopoverProps) {
-  const [step, setStep] = useState<TourStepIndex>(0);
-
-  // Reset to step 0 and sync tab when opened
-  useEffect(() => {
-    if (!open) return;
-    const resetTimer = window.setTimeout(() => {
-      setStep(0);
-      onChangeTab("mapas");
-    }, 0);
-    return () => window.clearTimeout(resetTimer);
-  }, [open, onChangeTab]);
-
   // Close cleanly on Escape
   useEffect(() => {
     if (!open) return;
@@ -68,27 +93,37 @@ export function MicroTourPopover({
     return () => window.removeEventListener("keydown", handleKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  // During 1C, MapReportModal renders its own integrated tour guide footer so nothing overlaps
+  if (!open || step === "1c") return null;
 
-  const goToStep = (next: TourStepIndex) => {
-    setStep(next);
-    onChangeTab(STEP_TABS[next]);
-  };
+  const mainStep = getMainStepNumber(step);
+  const currentIndex = MICRO_TOUR_ORDER.indexOf(step);
+  const prevStep = currentIndex > 0 ? MICRO_TOUR_ORDER[currentIndex - 1] : null;
+  const nextStep =
+    currentIndex >= 0 && currentIndex < MICRO_TOUR_ORDER.length - 1
+      ? MICRO_TOUR_ORDER[currentIndex + 1]
+      : null;
 
   const handleFinishOrSkip = () => {
     markMicroTourSeen();
     onClose();
   };
 
-  // Pointer indicator aligns neatly above the 4 BottomNav columns
   const pointerLeftClass =
-    step === 0
+    mainStep === 1
       ? "left-[12.5%]"
-      : step === 1
+      : mainStep === 2
         ? "left-[37.5%]"
-        : step === 2
+        : mainStep === 3
           ? "left-[62.5%]"
           : "left-[87.5%]";
+
+  const stepLabel =
+    step === "1a"
+      ? "Paso 1 / 4 · 1A"
+      : step === "1b"
+        ? "Paso 1 / 4 · 1B"
+        : `Paso ${mainStep} / 4`;
 
   return (
     <div
@@ -97,27 +132,38 @@ export function MicroTourPopover({
       aria-label="Guía rápida interactiva de VillaConecta"
     >
       <div className="relative max-w-lg mx-auto pointer-events-auto">
-        <div className="rounded-3xl bg-white/98 backdrop-blur-md border-2 border-[#18A878]/80 shadow-[0_12px_36px_rgba(11,28,56,0.22)] overflow-hidden flex flex-col max-h-[64dvh]">
-          {/* Compact header: step badge + progress dots + Omitir */}
+        <div className="rounded-3xl bg-white/98 backdrop-blur-md border-2 border-[#18A878]/85 shadow-[0_12px_36px_rgba(11,28,56,0.22)] overflow-hidden flex flex-col max-h-[60dvh]">
+          {/* Compact header: step badge + 4 progress dots + Omitir */}
           <div className="px-4 py-2.5 bg-gradient-to-r from-[#0B1C38] to-[#13325f] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="rounded-full bg-[#18A878] text-white px-2 py-0.5 text-[10px] font-extrabold shrink-0">
-                Paso {step + 1} / 4
+              <span className="rounded-full bg-[#18A878] text-white px-2.5 py-0.5 text-[10px] font-extrabold shrink-0">
+                {stepLabel}
               </span>
               <div className="flex items-center gap-1" aria-hidden="true">
-                {([0, 1, 2, 3] as TourStepIndex[]).map((idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => goToStep(idx)}
-                    aria-label={`Ir al paso ${idx + 1}`}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      idx === step
-                        ? "w-5 bg-emerald-300"
-                        : "w-1.5 bg-white/35 hover:bg-white/60"
-                    }`}
-                  />
-                ))}
+                {([1, 2, 3, 4] as const).map((num) => {
+                  const target: MicroTourStepId =
+                    num === 1
+                      ? "1a"
+                      : num === 2
+                        ? "2"
+                        : num === 3
+                          ? "3"
+                          : "4";
+                  const active = num === mainStep;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => onStepChange(target)}
+                      aria-label={`Ir al paso ${num}`}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        active
+                          ? "w-5 bg-emerald-300"
+                          : "w-1.5 bg-white/35 hover:bg-white/60"
+                      }`}
+                    />
+                  );
+                })}
               </div>
             </div>
 
@@ -132,88 +178,115 @@ export function MicroTourPopover({
 
           {/* Scrollable compact step body */}
           <div className="px-4 py-3 overflow-y-auto space-y-2.5">
-            {/* STEP 1: MAPASCONECTA + HOW TO REPORT (3 STEPS) */}
-            {step === 0 && (
+            {/* SUB-STEP 1A: SELECT CATEGORY ON MAP */}
+            {step === "1a" && (
               <>
-                <div className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-base shrink-0"
-                  >
-                    🗺️
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-[#12855F] flex items-center justify-center shrink-0">
+                    <MapPinSvgIcon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
-                      MapasConecta (el corazón del barrio)
+                      MapasConecta · Elige qué quieres reportar
                     </h3>
                     <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      Cambia entre <strong>Alumbrado y Ruta</strong> y{" "}
-                      <strong>Canecas y Basuras</strong>. Toca cualquier pin
-                      para ver su detalle y foto; el check verde (
-                      <strong className="text-[#12855F]">✓</strong>) indica que
-                      el reporte ya fue aprobado. Usa{" "}
-                      <strong>Ruta Segura</strong> para caminar evitando zonas
-                      oscuras y <strong>Centrar en Villa Carolina</strong> para
-                      volver a ver todo el sector.
+                      Toca{" "}
+                      <strong className="text-[#0B1C38]">
+                        &ldquo;Alumbrado y Ruta&rdquo;
+                      </strong>{" "}
+                      o{" "}
+                      <strong className="text-[#12855F]">
+                        &ldquo;Canecas y Basuras&rdquo;
+                      </strong>{" "}
+                      en las pestañas iluminadas arriba para cambiar de modo.
                     </p>
                   </div>
                 </div>
 
-                {/* Compact 3-step reporting mini-guide */}
-                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/90 p-2.5 space-y-1.5">
-                  <div className="text-[10.5px] font-extrabold text-[#12855F] uppercase tracking-wide">
-                    📌 Cómo reportar en 3 pasos
+                {/* Mini visual 3-step sub-progress indicator */}
+                <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/90 px-3 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-[#12855F] uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1">
+                      <CompassDirectionIcon className="w-3 h-3" />
+                      Tutorial interactivo · 1A de 1C
+                    </span>
+                    <span className="rounded-full bg-[#18A878] text-white px-2 py-0.2">
+                      Toca arriba
+                    </span>
                   </div>
-                  <ol className="space-y-1 text-[11px] text-[#0B1C38] leading-snug">
-                    <li className="flex items-start gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-[#0B1C38] text-white text-[9px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        1
+                  <div className="flex items-center gap-2 flex-wrap text-[11px] text-[#0B1C38]">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2 py-0.5 font-bold">
+                      <StreetLampIcon className="w-3.5 h-3.5 text-[#0B1C38]" />
+                      Alumbrado y Ruta
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2 py-0.5 font-bold">
+                      <RecycleTriangleIcon className="w-3.5 h-3.5 text-[#12855F]" />
+                      Canecas y Basuras
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* SUB-STEP 1B: TAP FLOATING REPORT BUTTON */}
+            {step === "1b" && (
+              <>
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-[#0B1C38]/8 border border-[#0B1C38]/15 text-[#0B1C38] flex items-center justify-center shrink-0">
+                    {activeMapMode === "alumbrado" ? (
+                      <StreetLampIcon className="w-4 h-4" />
+                    ) : (
+                      <TrashBinLidIcon className="w-4 h-4 text-[#12855F]" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
+                      Abre el formulario de reporte
+                    </h3>
+                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                      Ahora pulsa el botón resaltado en la esquina superior
+                      izquierda del mapa para ver cómo funciona por dentro (no
+                      necesitas cuenta para esta demostración).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/90 px-3 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-[#12855F] uppercase tracking-wide">
+                    <span>Tutorial interactivo · 1B de 1C</span>
+                    <span className="rounded-full bg-[#18A878] text-white px-2 py-0.2">
+                      Pulsa en el mapa
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[#0B1C38]">
+                    {activeMapMode === "alumbrado" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B1C38] text-white px-2.5 py-1 text-[11px] font-bold">
+                        <StreetLampIcon className="w-3.5 h-3.5" />
+                        Reportar falta de luz
                       </span>
-                      <span>
-                        Elige la pestaña (<strong>Alumbrado y Ruta</strong> para
-                        falta de luz, o <strong>Canecas y Basuras</strong> para
-                        botes/escombros).
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-[#0B1C38] text-white text-[9px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        2
-                      </span>
-                      <span>
-                        Pulsa el botón de reporte (
-                        <strong>&ldquo;Reportar falta de luz&rdquo;</strong>,{" "}
-                        <strong>&ldquo;Registrar nuevo bote&rdquo;</strong> o{" "}
-                        <strong>
-                          &ldquo;Registrar escombros o basura&rdquo;
-                        </strong>
-                        ) y marca el punto exacto dentro del contorno de Villa
-                        Carolina.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-1.5">
-                      <span className="w-4 h-4 rounded-full bg-[#0B1C38] text-white text-[9px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                        3
-                      </span>
-                      <span>
-                        Agrega una foto o descripción corta y envía; cuando sea
-                        validado mostrará el check verde (
-                        <strong className="text-[#12855F]">✓</strong>).
-                      </span>
-                    </li>
-                  </ol>
+                    ) : (
+                      <>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#18A878] text-white px-2.5 py-1 text-[10.5px] font-bold">
+                          <TrashBinLidIcon className="w-3 h-3" />
+                          Registrar nuevo bote
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1C38] text-white px-2.5 py-1 text-[10.5px] font-bold">
+                          <DebrisBricksIcon className="w-3 h-3" />
+                          Registrar escombros o basura
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </>
             )}
 
             {/* STEP 2: VECICONECTA & ACTIVE NEIGHBOR RANK */}
-            {step === 1 && (
+            {step === "2" && (
               <div className="space-y-2">
-                <div className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-base shrink-0"
-                  >
-                    💬
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 flex items-center justify-center shrink-0">
+                    <CommunityChatIcon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
@@ -230,21 +303,25 @@ export function MicroTourPopover({
                 </div>
 
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-[#0B1C38]">
+                    <ShieldRankSvgIcon className="w-3.5 h-3.5 text-[#12855F] shrink-0" />
+                    <span>Tu rango vecinal activo</span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
                     <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5">
-                      🌱 Vecino Nuevo
+                      Vecino Nuevo
                     </span>
                     <span className="text-slate-400">→</span>
                     <span className="rounded-full bg-cyan-50 border border-cyan-300 text-sky-900 px-2 py-0.5">
-                      🤝 Colaborador
+                      Colaborador
                     </span>
                     <span className="text-slate-400">→</span>
                     <span className="rounded-full bg-amber-50 border border-amber-300 text-orange-900 px-2 py-0.5">
-                      🛡️ Vigilante
+                      Vigilante
                     </span>
                     <span className="text-slate-400">→</span>
                     <span className="rounded-full bg-purple-100 border border-purple-300 text-purple-950 px-2 py-0.5">
-                      🏆 Líder
+                      Líder
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 leading-snug">
@@ -258,14 +335,11 @@ export function MicroTourPopover({
             )}
 
             {/* STEP 3: VILLANOTICIAS & PUSH ALERTS */}
-            {step === 2 && (
+            {step === "3" && (
               <div className="space-y-2">
-                <div className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-base shrink-0"
-                  >
-                    📰
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-center shrink-0">
+                    <NewspaperSvgIcon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
@@ -281,12 +355,12 @@ export function MicroTourPopover({
                 </div>
 
                 <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-2.5 flex items-start gap-2">
-                  <span aria-hidden="true" className="text-base shrink-0">
-                    🔔
-                  </span>
+                  <BellSvgIcon className="w-4 h-4 text-amber-900 shrink-0 mt-0.5" />
                   <p className="text-[11px] text-amber-950 leading-snug">
                     Pulsa{" "}
-                    <strong>&ldquo;Activar notificaciones de eventos&rdquo;</strong>{" "}
+                    <strong>
+                      &ldquo;Activar notificaciones de eventos&rdquo;
+                    </strong>{" "}
                     en esta pestaña (o en tu Perfil) para recibir avisos push
                     directo en tu celular apenas se publique o inicie un evento
                     en Villa Carolina.
@@ -296,14 +370,11 @@ export function MicroTourPopover({
             )}
 
             {/* STEP 4: BENEFICIOS, INGRESAR & CUADRANTE */}
-            {step === 3 && (
+            {step === "4" && (
               <div className="space-y-2">
-                <div className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-base shrink-0"
-                  >
-                    🎁
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 flex items-center justify-center shrink-0">
+                    <GiftSvgIcon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
@@ -318,16 +389,24 @@ export function MicroTourPopover({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2.5 space-y-1 text-[11px] text-slate-700 leading-snug">
-                  <div>
-                    👤 <strong>Ingresar / Cuenta</strong> (arriba a la derecha):
-                    crea tu cuenta para reportar, chatear y acumular puntos.
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-[11px] text-slate-700 leading-snug">
+                  <div className="flex items-start gap-1.5">
+                    <UserSvgIcon className="w-3.5 h-3.5 text-[#0B1C38] shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Ingresar / Cuenta</strong> (arriba a la derecha):
+                      crea tu cuenta para reportar, chatear y acumular puntos.
+                    </span>
                   </div>
-                  <div>
-                    🚨 <strong>Cuadrante</strong> y ⚡ <strong>Sin señal</strong>{" "}
-                    (en la barra superior): acceso directo a teléfonos
-                    policiales, tu GPS y mapa offline ante apagones o
-                    emergencias.
+                  <div className="flex items-start gap-1.5">
+                    <span className="inline-flex items-center gap-0.5 shrink-0 mt-0.5">
+                      <SirenBeaconIcon className="w-3.5 h-3.5 text-red-600" />
+                      <SignalOffIcon className="w-3.5 h-3.5 text-amber-800" />
+                    </span>
+                    <span>
+                      <strong>Cuadrante</strong> y <strong>Sin señal</strong>{" "}
+                      (barra superior): teléfonos policiales, tu GPS y mapa
+                      offline ante apagones o emergencias.
+                    </span>
                   </div>
                 </div>
               </div>
@@ -338,20 +417,20 @@ export function MicroTourPopover({
           <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
-              disabled={step === 0}
-              onClick={() => goToStep((step - 1) as TourStepIndex)}
+              disabled={!prevStep}
+              onClick={() => prevStep && onStepChange(prevStep)}
               className="rounded-xl bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-40 text-[#0B1C38] px-3 py-2 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed"
             >
               ← Anterior
             </button>
 
-            {step < 3 ? (
+            {nextStep ? (
               <button
                 type="button"
-                onClick={() => goToStep((step + 1) as TourStepIndex)}
+                onClick={() => onStepChange(nextStep)}
                 className="flex-1 rounded-xl bg-[#0B1C38] hover:bg-[#142e59] text-white py-2 px-4 text-xs font-extrabold shadow-xs transition cursor-pointer"
               >
-                Siguiente →
+                {step === "1b" ? "Ver formulario demo →" : "Siguiente →"}
               </button>
             ) : (
               <button
@@ -368,7 +447,7 @@ export function MicroTourPopover({
         {/* Subtle downward arrow pointing to the active tab in BottomNav */}
         <div
           aria-hidden="true"
-          className={`absolute -bottom-1.5 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-slate-50 border-r-2 border-b-2 border-[#18A878]/80 transition-all duration-300 ${pointerLeftClass}`}
+          className={`absolute -bottom-1.5 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-slate-50 border-r-2 border-b-2 border-[#18A878]/85 transition-all duration-300 ${pointerLeftClass}`}
         />
       </div>
     </div>

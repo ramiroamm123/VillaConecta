@@ -44,6 +44,7 @@ import {
   StreetLampIcon,
   TrashBinLidIcon,
 } from "@/components/icons/VillaIcons";
+import type { MicroTourStepId } from "@/components/MicroTourPopover";
 
 const LeafletMap = dynamic(() => import("@/components/map/LeafletMap"), {
   ssr: false,
@@ -81,11 +82,24 @@ function extractStoragePathFromUrl(
   }
 }
 
-export function MapasConectaTab() {
+interface MapasConectaTabProps {
+  microTourStep?: MicroTourStepId | null;
+  onMicroTourStepChange?: (next: MicroTourStepId) => void;
+  onMicroTourSkip?: () => void;
+  onMapModeChange?: (mode: MapMode) => void;
+}
+
+export function MapasConectaTab({
+  microTourStep = null,
+  onMicroTourStepChange,
+  onMicroTourSkip,
+  onMapModeChange,
+}: MapasConectaTabProps = {}) {
   const { user, profile, openAuthModal, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [mapMode, setMapMode] = useState<MapMode>("alumbrado");
+  const [createModalDemoMode, setCreateModalDemoMode] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("activos");
 
   const [reports, setReports] = useState<MapReport[]>([]);
@@ -304,6 +318,7 @@ export function MapasConectaTab() {
 
   const handleSwitchMode = (nextMode: MapMode) => {
     setMapMode(nextMode);
+    onMapModeChange?.(nextMode);
     setSelectedReportId(null);
     setSelectedOsmBinId(null);
     setActiveRoute(null);
@@ -317,7 +332,43 @@ export function MapasConectaTab() {
     setOriginOutsideWarning(false);
     setDestinationOutsideWarning(false);
     setPickingTarget(null);
+
+    if (microTourStep === "1a") {
+      onMicroTourStepChange?.("1b");
+    }
   };
+
+  // Sync interactive tour demo modal when user navigates manually into or out of Sub-step 1C
+  useEffect(() => {
+    if (microTourStep === "1c") {
+      const openTimer = window.setTimeout(() => {
+        setCreateModalDemoMode(true);
+        setCreateModalType((prev) =>
+          prev ?? (mapMode === "alumbrado" ? "light_outage" : "trash_can")
+        );
+        setPickedReportCoords((prev) =>
+          isPointInsideVillaCarolina(prev.lat, prev.lng)
+            ? prev
+            : {
+                lat: VILLA_CAROLINA_CENTER[0],
+                lng: VILLA_CAROLINA_CENTER[1],
+              }
+        );
+        setCreateModalOpen(true);
+      }, 0);
+      return () => window.clearTimeout(openTimer);
+    }
+
+    const closeTimer = window.setTimeout(() => {
+      setCreateModalDemoMode((wasDemo) => {
+        if (wasDemo) {
+          setCreateModalOpen(false);
+        }
+        return false;
+      });
+    }, 0);
+    return () => window.clearTimeout(closeTimer);
+  }, [microTourStep, mapMode]);
 
   const handleLocateMe = () => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
@@ -359,10 +410,36 @@ export function MapasConectaTab() {
   };
 
   const handleOpenCreateReport = (type: MapReportType) => {
+    const isTourGuided =
+      microTourStep === "1a" ||
+      microTourStep === "1b" ||
+      microTourStep === "1c";
+
+    // In guided micro-tour mode, open the report interface in demo preview even without an account
+    if (isTourGuided) {
+      setCreateModalDemoMode(true);
+      setCreateModalType(type);
+      const initialCoords =
+        userLocation &&
+        isPointInsideVillaCarolina(userLocation.lat, userLocation.lng)
+          ? userLocation
+          : {
+              lat: VILLA_CAROLINA_CENTER[0],
+              lng: VILLA_CAROLINA_CENTER[1],
+            };
+      setPickedReportCoords(initialCoords);
+      setCreateModalOpen(true);
+      if (microTourStep !== "1c") {
+        onMicroTourStepChange?.("1c");
+      }
+      return;
+    }
+
     if (!user) {
       openAuthModal();
       return;
     }
+    setCreateModalDemoMode(false);
     setCreateModalType(type);
     const initialCoords =
       userLocation &&
@@ -838,7 +915,11 @@ export function MapasConectaTab() {
       <div
         role="tablist"
         aria-label="Selector de mapas de MapasConecta"
-        className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/80 border border-slate-200"
+        className={`grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/80 border transition ${
+          microTourStep === "1a"
+            ? "border-[#18A878] ring-4 ring-[#18A878]/50 shadow-[0_0_20px_rgba(24,168,120,0.35)]"
+            : "border-slate-200"
+        }`}
       >
         <button
           type="button"
@@ -946,7 +1027,11 @@ export function MapasConectaTab() {
             <button
               type="button"
               onClick={() => handleOpenCreateReport("light_outage")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0B1C38] hover:bg-[#142e59] active:scale-95 text-white px-3.5 py-2 text-xs font-bold shadow-md transition cursor-pointer"
+              className={`inline-flex items-center gap-1.5 rounded-full bg-[#0B1C38] hover:bg-[#142e59] active:scale-95 text-white px-3.5 py-2 text-xs font-bold shadow-md transition cursor-pointer ${
+                microTourStep === "1b"
+                  ? "ring-4 ring-[#18A878]/80 shadow-[0_0_22px_rgba(24,168,120,0.6)] animate-pulse"
+                  : ""
+              }`}
             >
               <StreetLampIcon className="w-3.5 h-3.5 shrink-0" />
               <span>Reportar falta de luz</span>
@@ -956,7 +1041,11 @@ export function MapasConectaTab() {
               <button
                 type="button"
                 onClick={() => handleOpenCreateReport("trash_can")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#18A878] hover:bg-[#12855F] active:scale-95 text-white px-3 py-1.5 text-xs font-bold shadow-md transition cursor-pointer"
+                className={`inline-flex items-center gap-1.5 rounded-full bg-[#18A878] hover:bg-[#12855F] active:scale-95 text-white px-3 py-1.5 text-xs font-bold shadow-md transition cursor-pointer ${
+                  microTourStep === "1b"
+                    ? "ring-4 ring-white/90 shadow-[0_0_22px_rgba(24,168,120,0.75)] animate-pulse"
+                    : ""
+                }`}
               >
                 <TrashBinLidIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Registrar nuevo bote</span>
@@ -964,7 +1053,11 @@ export function MapasConectaTab() {
               <button
                 type="button"
                 onClick={() => handleOpenCreateReport("debris_trash")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0B1C38] hover:bg-[#142e59] active:scale-95 text-white px-3 py-1.5 text-xs font-bold shadow-md transition cursor-pointer"
+                className={`inline-flex items-center gap-1.5 rounded-full bg-[#0B1C38] hover:bg-[#142e59] active:scale-95 text-white px-3 py-1.5 text-xs font-bold shadow-md transition cursor-pointer ${
+                  microTourStep === "1b"
+                    ? "ring-4 ring-[#18A878]/80 shadow-[0_0_22px_rgba(24,168,120,0.6)] animate-pulse"
+                    : ""
+                }`}
               >
                 <DebrisBricksIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Registrar escombros o basura</span>
@@ -1924,6 +2017,22 @@ export function MapasConectaTab() {
           open={createModalOpen}
           reportType={createModalType}
           initialCoords={pickedReportCoords}
+          tourPreviewMode={createModalDemoMode && microTourStep === "1c"}
+          onTourBack={() => {
+            setCreateModalOpen(false);
+            setCreateModalDemoMode(false);
+            onMicroTourStepChange?.("1b");
+          }}
+          onTourNext={() => {
+            setCreateModalOpen(false);
+            setCreateModalDemoMode(false);
+            onMicroTourStepChange?.("2");
+          }}
+          onTourSkip={() => {
+            setCreateModalOpen(false);
+            setCreateModalDemoMode(false);
+            onMicroTourSkip?.();
+          }}
           onRequestPickOnMap={() => {
             setCreateModalOpen(false);
             setPickingTarget("report");
@@ -1931,6 +2040,10 @@ export function MapasConectaTab() {
           onClose={() => {
             setCreateModalOpen(false);
             setPickingTarget(null);
+            if (createModalDemoMode && microTourStep === "1c") {
+              setCreateModalDemoMode(false);
+              onMicroTourStepChange?.("1b");
+            }
           }}
           onCreated={(msg) => {
             showToast(msg);

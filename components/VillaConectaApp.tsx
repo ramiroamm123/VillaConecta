@@ -12,9 +12,13 @@ import { ImportantEventModal } from "@/components/modals/ImportantEventModal";
 import { NewEventRealtimeBanner } from "@/components/NewEventRealtimeBanner";
 import {
   MicroTourPopover,
+  getTabForTourStep,
   hasSeenMicroTour,
+  markMicroTourSeen,
+  type MicroTourStepId,
 } from "@/components/MicroTourPopover";
 import { SignalOffIcon } from "@/components/icons/VillaIcons";
+import type { MapMode } from "@/lib/mapReports";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -43,18 +47,36 @@ function VillaConectaShell() {
     settled: boolean;
   }>({ open: false, settled: false });
   const [microTourOpen, setMicroTourOpen] = useState(false);
+  const [microTourStep, setMicroTourStep] = useState<MicroTourStepId>("1a");
+  const [activeMapMode, setActiveMapMode] = useState<MapMode>("alumbrado");
   const wasOnboardingOpenRef = useRef(false);
+
+  const openMicroTourFromStart = useCallback(() => {
+    setMicroTourStep("1a");
+    setActiveTab("mapas");
+    setMicroTourOpen(true);
+  }, []);
+
+  const handleMicroTourStepChange = useCallback((next: MicroTourStepId) => {
+    setMicroTourStep(next);
+    setActiveTab(getTabForTourStep(next));
+  }, []);
+
+  const handleMicroTourClose = useCallback(() => {
+    markMicroTourSeen();
+    setMicroTourOpen(false);
+  }, []);
 
   const handlePwaOnboardingChange = useCallback(
     (next: { open: boolean; settled: boolean }) => {
       setPwaOnboardingState(next);
       // Show micro-tour automatically once right after closing the initial introduction
       if (wasOnboardingOpenRef.current && !next.open && !hasSeenMicroTour()) {
-        setMicroTourOpen(true);
+        openMicroTourFromStart();
       }
       wasOnboardingOpenRef.current = next.open;
     },
-    []
+    [openMicroTourFromStart]
   );
   const [isOffline, setIsOffline] = useState(false);
   const [lastLocation, setLastLocation] = useState<SavedLastLocation | null>(
@@ -204,7 +226,7 @@ function VillaConectaShell() {
         isOffline={isOffline}
         onOpenSinSenal={() => setSinSenalOpen(true)}
         onOpenCuadrante={() => setCuadranteOpen(true)}
-        onOpenMicroTour={() => setMicroTourOpen(true)}
+        onOpenMicroTour={openMicroTourFromStart}
       />
 
       <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-20 pb-24">
@@ -281,7 +303,14 @@ function VillaConectaShell() {
           </div>
         )}
 
-        {activeTab === "mapas" && <MapasConectaTab />}
+        {activeTab === "mapas" && (
+          <MapasConectaTab
+            microTourStep={microTourOpen ? microTourStep : null}
+            onMicroTourStepChange={handleMicroTourStepChange}
+            onMicroTourSkip={handleMicroTourClose}
+            onMapModeChange={setActiveMapMode}
+          />
+        )}
         {activeTab === "chat" && <VeciConectaTab />}
         {activeTab === "noticias" && <VillaNoticiasTab />}
         {activeTab === "beneficios" && <VillaBeneficiosTab />}
@@ -289,8 +318,10 @@ function VillaConectaShell() {
 
       <MicroTourPopover
         open={microTourOpen}
-        onClose={() => setMicroTourOpen(false)}
-        onChangeTab={setActiveTab}
+        step={microTourStep}
+        activeMapMode={activeMapMode}
+        onStepChange={handleMicroTourStepChange}
+        onClose={handleMicroTourClose}
       />
 
       <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
