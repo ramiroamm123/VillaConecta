@@ -8,7 +8,12 @@ export type PushSupportState =
   | "subscribed"
   | "prompt";
 
-const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+const VAPID_PUBLIC_KEY = (
+  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""
+).trim();
+
+export const DENIED_NOTIFICATIONS_MESSAGE =
+  "Tienes las notificaciones bloqueadas en tu navegador. Actívalas tocando el ícono junto a la barra de dirección → Permisos → Notificaciones";
 
 export function isPushSupported(): boolean {
   if (typeof window === "undefined") return false;
@@ -30,9 +35,12 @@ export function isIosNonStandalone(): boolean {
   return isIos && !standalone;
 }
 
-export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+export function urlBase64ToUint8Array(
+  base64String: string
+): Uint8Array<ArrayBuffer> {
+  const cleaned = base64String.trim();
+  const padding = "=".repeat((4 - (cleaned.length % 4)) % 4);
+  const base64 = (cleaned + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64);
   const buffer = new ArrayBuffer(rawData.length);
   const outputArray = new Uint8Array(buffer);
@@ -42,15 +50,51 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
   return outputArray;
 }
 
-async function getReadyRegistration(): Promise<ServiceWorkerRegistration> {
-  const existing = await navigator.serviceWorker.getRegistration("/");
-  if (!existing) {
-    await navigator.serviceWorker.register("/sw.js", {
-      scope: "/",
-      updateViaCache: "none",
-    });
+async function waitForReadyServiceWorker(
+  timeoutMs = 8000
+): Promise<ServiceWorkerRegistration> {
+  if (!("serviceWorker" in navigator)) {
+    throw new Error(
+      "Este navegador no tiene Service Worker habilitado (verifica usar HTTPS)."
+    );
   }
-  return navigator.serviceWorker.ready;
+
+  let reg = await navigator.serviceWorker.getRegistration("/");
+  if (!reg) {
+    try {
+      reg = await navigator.serviceWorker.register("/sw.js", {
+        scope: "/",
+        updateViaCache: "none",
+      });
+    } catch (err) {
+      throw new Error(
+        `No se pudo registrar el Service Worker (/sw.js): ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
+  }
+
+  let timerId: number | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerId = window.setTimeout(() => {
+      reject(
+        new Error(
+          "El Service Worker (/sw.js) tardó demasiado en activarse. Recarga la página e intenta nuevamente."
+        )
+      );
+    }, timeoutMs);
+  });
+
+  try {
+    const readyReg = await Promise.race([
+      navigator.serviceWorker.ready,
+      timeoutPromise,
+    ]);
+    return readyReg;
+  } finally {
+    if (timerId !== null) window.clearTimeout(timerId);
+  }
 }
 
 export async function getCurrentPushState(): Promise<PushSupportState> {
@@ -68,106 +112,135 @@ export async function getCurrentPushState(): Promise<PushSupportState> {
       const sub = await registration?.pushManager?.getSubscription();
       if (sub) return "subscribed";
     } catch {
-      // Fall through to prompt so user can re-register subscription
+      // Allow user to re-subscribe if reading existing subscription fails
     }
   }
 
   return "prompt";
 }
 
-export async function subscribeToEventNotifications(
+/**
+ * Completes Service Worker readiness, VAPID push subscription, and Supabase upsert.
+ * Must be called ONLY after `Notification.requestPermission()` returns `"granted"`
+ * directly inside the user's click handler.
+ */
+export async function completePushSubscription(
   userId?: string | null
 ): Promise<{ ok: boolean; error?: string }> {
-  if (typeof window === "undefined") {
-    return { ok: false, error: "Entorno no compatible." };
-  }
-
-  if (isIosNonStandalone()) {
-    return {
-      ok: false,
-      error:
-        'En iPhone debes instalar VillaConecta en tu pantalla de inicio ("Agregar a inicio") para activar notificaciones.',
-    };
-  }
-
-  if (!isPushSupported()) {
-    return {
-      ok: false,
-      error: "Tu navegador no soporta notificaciones Web Push.",
-    };
-  }
-
   if (!VAPID_PUBLIC_KEY) {
     return {
       ok: false,
-      error: "Falta configurar NEXT_PUBLIC_VAPID_PUBLIC_KEY en el servidor.",
+      error:
+        "Error de clave VAPID: falta configurar NEXT_PUBLIC_VAPID_PUBLIC_KEY en las variables de entorno.",
     };
   }
 
+  let applicationServerKey: Uint8Array<ArrayBuffer>;
   try {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      return {
-        ok: false,
-        error:
-          permission === "denied"
-            ? "Permiso bloqueado. Habilita las notificaciones para VillaConecta en la configuración de tu navegador."
-            : "No se otorgó permiso para mostrar notificaciones.",
-      };
+    applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+    if (applicationServerKey.byteLength < 60) {
+      throw new Error("Longitud de clave VAPID inválida.");
     }
+  } catch (err) {
+    return {
+      ok: false,
+      error: `La clave NEXT_PUBLIC_VAPID_PUBLIC_KEY tiene un formato inválido: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
 
-    const registration = await getReadyRegistration();
-    let subscription = await registration.pushManager.getSubscription();
-
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
-    }
-
-    const json = subscription.toJSON();
-    const endpoint = json.endpoint ?? subscription.endpoint;
-    const p256dh = json.keys?.p256dh;
-    const auth = json.keys?.auth;
-
-    if (!endpoint || !p256dh || !auth) {
-      return {
-        ok: false,
-        error: "No se pudieron obtener las llaves de suscripción del dispositivo.",
-      };
-    }
-
-    const { error: upsertError } = await supabase
-      .from("push_subscriptions")
-      .upsert(
-        {
-          endpoint,
-          p256dh,
-          auth,
-          user_id: userId ?? null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "endpoint" }
-      );
-
-    if (upsertError) {
-      return {
-        ok: false,
-        error: `Error al guardar suscripción en Supabase: ${upsertError.message}`,
-      };
-    }
-
-    return { ok: true };
+  let registration: ServiceWorkerRegistration;
+  try {
+    registration = await waitForReadyServiceWorker(8000);
   } catch (err) {
     return {
       ok: false,
       error:
         err instanceof Error
           ? err.message
-          : "No se pudieron activar las notificaciones.",
+          : "No se pudo iniciar el Service Worker para notificaciones.",
     };
   }
+
+  if (!registration.pushManager) {
+    return {
+      ok: false,
+      error:
+        "El Service Worker está activo pero PushManager no está disponible en este navegador.",
+    };
+  }
+
+  let subscription: PushSubscription;
+  try {
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      subscription = existing;
+    } else {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    }
+  } catch (err) {
+    // If an old subscription exists with a different VAPID key, unsubscribe and retry once
+    try {
+      const stale = await registration.pushManager.getSubscription();
+      if (stale) {
+        await stale.unsubscribe();
+      }
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    } catch (retryErr) {
+      const detail =
+        retryErr instanceof Error
+          ? retryErr.message
+          : err instanceof Error
+            ? err.message
+            : "Error desconocido en pushManager.subscribe";
+      return {
+        ok: false,
+        error: `No se pudo crear la suscripción Web Push (verifica la clave VAPID y el Service Worker): ${detail}`,
+      };
+    }
+  }
+
+  const json = subscription.toJSON();
+  const endpoint = json.endpoint ?? subscription.endpoint;
+  const p256dh = json.keys?.p256dh;
+  const auth = json.keys?.auth;
+
+  if (!endpoint || !p256dh || !auth) {
+    return {
+      ok: false,
+      error:
+        "El navegador no devolvió las llaves criptográficas (p256dh/auth) de la suscripción push.",
+    };
+  }
+
+  const { error: upsertError } = await supabase
+    .from("push_subscriptions")
+    .upsert(
+      {
+        endpoint,
+        p256dh,
+        auth,
+        user_id: userId ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "endpoint" }
+    );
+
+  if (upsertError) {
+    return {
+      ok: false,
+      error: `No se pudo guardar en push_subscriptions (Supabase): ${upsertError.message}`,
+    };
+  }
+
+  return { ok: true };
 }
 
 export async function syncExistingSubscriptionUser(

@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import {
+  DENIED_NOTIFICATIONS_MESSAGE,
+  completePushSubscription,
   getCurrentPushState,
-  subscribeToEventNotifications,
+  isIosNonStandalone,
+  isPushSupported,
   syncExistingSubscriptionUser,
   type PushSupportState,
 } from "@/lib/pushNotifications";
@@ -39,26 +42,71 @@ export function PushNotificationButton({
     }
   }, [user?.id, state]);
 
-  const handleActivate = async () => {
+  const handleClick = async () => {
+    // Synchronous pre-checks only (ZERO awaits before Notification.requestPermission)
+    if (isIosNonStandalone()) {
+      setState("ios_browser_only");
+      setIsError(true);
+      setFeedback(
+        'En iPhone debes instalar VillaConecta en tu pantalla de inicio ("Agregar a inicio") para activar notificaciones.'
+      );
+      return;
+    }
+
+    if (!isPushSupported() || typeof Notification === "undefined") {
+      setState("unsupported");
+      setIsError(true);
+      setFeedback("Tu navegador no soporta notificaciones Web Push.");
+      return;
+    }
+
     setBusy(true);
     setFeedback(null);
     setIsError(false);
 
     try {
-      const result = await subscribeToEventNotifications(user?.id ?? null);
-      if (result.ok) {
-        setState("subscribed");
-        setFeedback(
-          "¡Listo! Te avisaremos cuando se publique un evento en VillaNoticias."
-        );
-      } else {
-        const refreshed = await getCurrentPushState();
-        setState(refreshed);
+      // FIRST async call directly inside onClick so Chrome preserves user gesture for the native prompt
+      const permission = await Notification.requestPermission();
+
+      if (permission === "denied") {
+        setState("denied");
+        setIsError(true);
+        setFeedback(DENIED_NOTIFICATIONS_MESSAGE);
+        return;
+      }
+
+      if (permission !== "granted") {
+        setState("prompt");
         setIsError(true);
         setFeedback(
-          result.error ?? "No se pudieron activar las notificaciones."
+          "No se otorgó el permiso. Toca el botón nuevamente y elige 'Permitir' para recibir avisos."
+        );
+        return;
+      }
+
+      // Permission granted: verify Service Worker ready, subscribe with VAPID key, and save in push_subscriptions
+      const result = await completePushSubscription(user?.id ?? null);
+      if (result.ok) {
+        setState("subscribed");
+        setIsError(false);
+        setFeedback(
+          "¡Notificaciones activadas! Te avisaremos cuando se publique un evento en VillaNoticias."
+        );
+      } else {
+        setState("prompt");
+        setIsError(true);
+        setFeedback(
+          result.error ??
+            "Error al registrar las notificaciones en el Service Worker."
         );
       }
+    } catch (err) {
+      setIsError(true);
+      setFeedback(
+        `No se pudo solicitar el permiso de notificaciones: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
     } finally {
       setBusy(false);
     }
@@ -69,80 +117,99 @@ export function PushNotificationButton({
   }
 
   const isSubscribed = state === "subscribed";
-  const isBlocked = state === "denied";
+  const isDenied = state === "denied";
   const isIosBrowser = state === "ios_browser_only";
   const isUnsupported = state === "unsupported";
 
+  const feedbackBox = feedback && (
+    <div
+      role={isError ? "alert" : "status"}
+      className={`rounded-xl px-3 py-2 text-[11px] font-semibold leading-snug border flex items-start justify-between gap-2 ${
+        isError
+          ? "bg-red-50 border-red-200 text-red-900"
+          : "bg-emerald-50 border-emerald-200 text-[#12855F]"
+      }`}
+    >
+      <span>
+        {isError ? "⚠️ " : "✓ "}
+        {feedback}
+      </span>
+      <button
+        type="button"
+        onClick={() => setFeedback(null)}
+        aria-label="Cerrar aviso"
+        className="shrink-0 text-[10px] font-extrabold opacity-70 hover:opacity-100 cursor-pointer"
+      >
+        ✕
+      </button>
+    </div>
+  );
+
   if (variant === "card") {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold text-[#0B1C38]">
-              🔔 Alertas de eventos en VillaNoticias
-            </div>
-            <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
-              {isSubscribed
-                ? "Recibirás notificaciones push cuando se publique un nuevo evento en Villa Carolina."
-                : isIosBrowser
-                  ? 'Instala la app en tu inicio ("Agregar a inicio") para activar alertas en iPhone.'
-                  : isBlocked
-                    ? "Notificaciones bloqueadas en el navegador. Habilítalas en ajustes del sitio."
-                    : isUnsupported
-                      ? "Este navegador no admite notificaciones Web Push."
-                      : "Entérate al instante cuando la comunidad publique un evento nuevo."}
-            </p>
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+        <div className="min-w-0">
+          <div className="text-xs font-extrabold text-[#0B1C38]">
+            🔔 Alertas de eventos en VillaNoticias
           </div>
+          <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+            {isSubscribed
+              ? "Recibirás notificaciones push cuando se publique un nuevo evento en Villa Carolina."
+              : isIosBrowser
+                ? 'Instala la app en tu inicio ("Agregar a inicio") para activar alertas en iPhone.'
+                : isDenied
+                  ? DENIED_NOTIFICATIONS_MESSAGE
+                  : isUnsupported
+                    ? "Este navegador no admite notificaciones Web Push."
+                    : "Entérate al instante cuando la comunidad publique un evento nuevo."}
+          </p>
         </div>
 
         <button
           type="button"
-          disabled={busy || isBlocked || isUnsupported || isIosBrowser}
-          onClick={() => void handleActivate()}
+          disabled={busy || isUnsupported}
+          onClick={() => void handleClick()}
           className={`w-full rounded-xl py-2.5 px-3 text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed ${
             isSubscribed
               ? "bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#12855F]"
-              : isBlocked || isUnsupported || isIosBrowser
-                ? "bg-slate-100 text-slate-400 border border-slate-200"
-                : "bg-[#0B1C38] hover:bg-[#142e59] text-white shadow-xs"
+              : isDenied
+                ? "bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950"
+                : isUnsupported
+                  ? "bg-slate-100 text-slate-400 border border-slate-200"
+                  : "bg-[#0B1C38] hover:bg-[#142e59] text-white shadow-xs"
           }`}
         >
           {busy
             ? "Activando notificaciones..."
             : isSubscribed
               ? "Notificaciones activadas ✓"
-              : "🔔 Activar notificaciones de eventos"}
+              : isDenied
+                ? "🔕 Notificaciones bloqueadas (ver cómo activar)"
+                : "🔔 Activar notificaciones de eventos"}
         </button>
 
-        {feedback && (
-          <p
-            role={isError ? "alert" : "status"}
-            className={`text-[11px] font-semibold leading-snug ${
-              isError ? "text-red-700" : "text-[#12855F]"
-            }`}
-          >
-            {feedback}
-          </p>
-        )}
+        {feedbackBox}
       </div>
     );
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <button
         type="button"
-        disabled={busy || isBlocked || isUnsupported || isIosBrowser}
-        onClick={() => void handleActivate()}
+        disabled={busy || isUnsupported}
+        onClick={() => void handleClick()}
         className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl py-2.5 px-3.5 text-xs font-extrabold border transition cursor-pointer disabled:cursor-not-allowed ${
           isSubscribed
             ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-[#12855F]"
-            : isBlocked || isUnsupported || isIosBrowser
-              ? "bg-slate-100 border-slate-200 text-slate-500"
-              : "bg-white hover:bg-slate-50 border-[#0B1C38]/20 text-[#0B1C38] shadow-xs"
+            : isDenied
+              ? "bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-950"
+              : isUnsupported
+                ? "bg-slate-100 border-slate-200 text-slate-500"
+                : "bg-white hover:bg-slate-50 border-[#0B1C38]/20 text-[#0B1C38] shadow-xs"
         }`}
       >
-        <span aria-hidden="true">{isSubscribed ? "🔔" : "🔔"}</span>
+        <span aria-hidden="true">{isDenied ? "🔕" : "🔔"}</span>
         <span>
           {busy
             ? "Activando notificaciones..."
@@ -150,24 +217,24 @@ export function PushNotificationButton({
               ? "Notificaciones activadas ✓"
               : isIosBrowser
                 ? 'Instala la PWA ("Agregar a inicio") para activar notificaciones'
-                : isBlocked
-                  ? "Notificaciones bloqueadas en el navegador"
+                : isDenied
+                  ? "Notificaciones bloqueadas — Toca para ver cómo activarlas"
                   : isUnsupported
                     ? "Navegador sin soporte Web Push"
                     : "Activar notificaciones de eventos"}
         </span>
       </button>
 
-      {feedback && (
-        <p
-          role={isError ? "alert" : "status"}
-          className={`px-2 text-[11px] font-semibold leading-snug ${
-            isError ? "text-red-700" : "text-[#12855F]"
-          }`}
+      {isDenied && !feedback && (
+        <div
+          role="alert"
+          className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] font-semibold text-amber-950 leading-snug"
         >
-          {feedback}
-        </p>
+          ⚠️ {DENIED_NOTIFICATIONS_MESSAGE}
+        </div>
       )}
+
+      {feedbackBox}
     </div>
   );
 }
