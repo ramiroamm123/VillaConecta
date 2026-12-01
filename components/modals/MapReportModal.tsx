@@ -49,7 +49,7 @@ export function MapReportModal({
   onTourNext,
   onTourSkip,
 }: MapReportModalProps) {
-  const { user, profile, refreshProfile, openAuthModal } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [title, setTitle] = useState("");
@@ -500,24 +500,14 @@ export function MapReportModal({
                 </div>
 
                 {!user && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2.5 flex items-center justify-between gap-2">
+                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2.5">
                     <div className="flex items-start gap-2 text-[11px] font-bold text-amber-950 leading-snug">
                       <UserSvgIcon className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>
-                        Inicia sesión con tu cuenta para enviar reportes reales.
+                        Inicia sesión con tu cuenta desde la barra superior para
+                        enviar reportes reales.
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onTourSkip?.();
-                        onClose();
-                        openAuthModal();
-                      }}
-                      className="shrink-0 rounded-lg bg-[#0B1C38] hover:bg-[#142e59] text-white px-2.5 py-1.5 text-[10px] font-extrabold cursor-pointer"
-                    >
-                      Ingresar
-                    </button>
                   </div>
                 )}
               </div>
