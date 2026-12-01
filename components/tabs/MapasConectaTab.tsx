@@ -5,14 +5,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import {
+  COLLECTION_REWARD_POINTS,
   CONFIRMATIONS_TO_RESOLVE,
   LIKES_TO_APPROVE,
   VILLA_CAROLINA_CENTER,
+  awardCollectionPointsIfNeeded,
   awardReportPointsIfNeeded,
   belongsToMode,
   computeAggregates,
+  formatWasteTypeLabel,
   normalizeMapReport,
   normalizeVote,
+  resolveReportPinVisual,
+  updateMapReportCollection,
   type MapMode,
   type MapReport,
   type MapReportType,
@@ -34,6 +39,11 @@ import {
 import { MapReportModal } from "@/components/modals/MapReportModal";
 import { ResolveReportModal } from "@/components/modals/ResolveReportModal";
 import { GeminiRequestModal } from "@/components/modals/GeminiRequestModal";
+import { RejectReasonModal } from "@/components/modals/RejectReasonModal";
+import {
+  sendApprovalInboxMessage,
+  sendRejectionInboxMessage,
+} from "@/lib/inboxMessages";
 import { AddressSearchInput } from "@/components/map/AddressSearchInput";
 import type { GeocodeResult } from "@/app/api/geocode/route";
 import {
@@ -45,10 +55,12 @@ import {
   MapPinSvgIcon,
   RecycleTriangleIcon,
   SparklesSvgIcon,
+  StarSvgIcon,
   StreetLampIcon,
   ThumbDownSvgIcon,
   ThumbUpSvgIcon,
   TrashBinLidIcon,
+  TrashBinRecycleIcon,
   WalkSvgIcon,
 } from "@/components/icons/VillaIcons";
 import type { MicroTourStepId } from "@/components/MicroTourPopover";
@@ -70,6 +82,30 @@ const LANDMARKS: { label: string; point: LatLngPoint }[] = [
 
 type PickingTarget = "report" | "route_origin" | "route_destination" | null;
 type StatusFilter = "activos" | "revision" | "resueltos";
+type WasteTypeFilter =
+  | "todos"
+  | "escombros"
+  | "reciclable"
+  | "organico"
+  | "ordinario_mixto"
+  | "especiales";
+
+function matchesWasteTypeFilter(
+  report: Pick<MapReport, "report_type" | "waste_type">,
+  filter: WasteTypeFilter
+): boolean {
+  if (filter === "todos") return true;
+  if (filter === "escombros") {
+    return report.report_type === "debris_trash";
+  }
+  if (report.report_type !== "trash_can") return false;
+  const visual = resolveReportPinVisual(report);
+  if (filter === "reciclable") return visual.variant === "bin_recyclable";
+  if (filter === "organico") return visual.variant === "bin_organic";
+  if (filter === "ordinario_mixto") return visual.variant === "bin_ordinary";
+  if (filter === "especiales") return visual.variant === "bin_special";
+  return true;
+}
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -108,6 +144,8 @@ export function MapasConectaTab({
   const [mapMode, setMapMode] = useState<MapMode>("alumbrado");
   const [createModalDemoMode, setCreateModalDemoMode] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("activos");
+  const [wasteTypeFilter, setWasteTypeFilter] =
+    useState<WasteTypeFilter>("todos");
 
   const [reports, setReports] = useState<MapReport[]>([]);
   const [votes, setVotes] = useState<MapReportVote[]>([]);
@@ -132,6 +170,8 @@ export function MapasConectaTab({
     lat: VILLA_CAROLINA_CENTER[0],
     lng: VILLA_CAROLINA_CENTER[1],
   });
+  const [reportCoordsManuallyPicked, setReportCoordsManuallyPicked] =
+    useState(false);
   const [pickingTarget, setPickingTarget] = useState<PickingTarget>(null);
 
   // Resolve & Gemini modals
@@ -156,7 +196,8 @@ export function MapasConectaTab({
   const [quickBinMeta, setQuickBinMeta] = useState<{
     title: string;
     wasteType: string | null;
-    source: "comunitaria" | "osm";
+    source: "comunitaria" | "osm" | "escombros";
+    badgeLabel?: string;
   } | null>(null);
   const [quickBinError, setQuickBinError] = useState<string | null>(null);
 
@@ -165,6 +206,10 @@ export function MapasConectaTab({
   const [confirmDeleteReport, setConfirmDeleteReport] =
     useState<MapReport | null>(null);
   const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
+  const [pendingRejectAction, setPendingRejectAction] = useState<{
+    kind: "map_report" | "collection_evidence";
+    report: MapReport;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -277,7 +322,7 @@ export function MapasConectaTab({
     [reports, mapMode]
   );
 
-  const visibleReports = useMemo(() => {
+  const statusFilteredReports = useMemo(() => {
     if (statusFilter === "resueltos") {
       return modeReports.filter((r) => r.status === "resolved");
     }
@@ -289,6 +334,38 @@ export function MapasConectaTab({
       (r) => r.status === "approved" || r.status === "pending_review"
     );
   }, [modeReports, statusFilter]);
+
+  const hasSpecialBins = useMemo(
+    () =>
+      mapMode === "residuos" &&
+      statusFilteredReports.some(
+        (r) =>
+          r.report_type === "trash_can" &&
+          resolveReportPinVisual(r).variant === "bin_special"
+      ),
+    [mapMode, statusFilteredReports]
+  );
+
+  const visibleReports = useMemo(() => {
+    if (mapMode !== "residuos" || wasteTypeFilter === "todos") {
+      return statusFilteredReports;
+    }
+    return statusFilteredReports.filter((r) =>
+      matchesWasteTypeFilter(r, wasteTypeFilter)
+    );
+  }, [mapMode, statusFilteredReports, wasteTypeFilter]);
+
+  const visibleOsmTrashCans = useMemo(() => {
+    if (mapMode !== "residuos") return [];
+    if (wasteTypeFilter === "todos") return osmTrashCans;
+    if (wasteTypeFilter === "escombros") return [];
+    return osmTrashCans.filter((b) =>
+      matchesWasteTypeFilter(
+        { report_type: "trash_can", waste_type: b.wasteType },
+        wasteTypeFilter
+      )
+    );
+  }, [mapMode, osmTrashCans, wasteTypeFilter]);
 
   const activeDarkSpots = useMemo<LatLngPoint[]>(
     () =>
@@ -310,9 +387,9 @@ export function MapasConectaTab({
   const selectedOsmBin = useMemo(
     () =>
       mapMode === "residuos"
-        ? osmTrashCans.find((b) => b.id === selectedOsmBinId) ?? null
+        ? visibleOsmTrashCans.find((b) => b.id === selectedOsmBinId) ?? null
         : null,
-    [mapMode, osmTrashCans, selectedOsmBinId]
+    [mapMode, visibleOsmTrashCans, selectedOsmBinId]
   );
 
   const selectedAgg = useMemo(
@@ -326,6 +403,7 @@ export function MapasConectaTab({
   const handleSwitchMode = (nextMode: MapMode) => {
     setMapMode(nextMode);
     onMapModeChange?.(nextMode);
+    setWasteTypeFilter("todos");
     setSelectedReportId(null);
     setSelectedOsmBinId(null);
     setActiveRoute(null);
@@ -457,6 +535,7 @@ export function MapasConectaTab({
             lng: VILLA_CAROLINA_CENTER[1],
           };
     setPickedReportCoords(initialCoords);
+    setReportCoordsManuallyPicked(false);
     setCreateModalOpen(true);
   };
 
@@ -464,6 +543,7 @@ export function MapasConectaTab({
     (point: LatLngPoint) => {
       if (pickingTarget === "report") {
         setPickedReportCoords(point);
+        setReportCoordsManuallyPicked(true);
         if (!isPointInsideVillaCarolina(point.lat, point.lng)) {
           showToast("Este punto está fuera del perímetro de Villa Carolina.");
         }
@@ -573,7 +653,7 @@ export function MapasConectaTab({
   const handleRouteToNearestBin = async (options?: {
     forceFreshGps?: boolean;
     specificBin?: {
-      kind: "supabase" | "osm";
+      kind: "supabase" | "osm" | "escombros";
       id: string;
       title: string;
       wasteType: string | null;
@@ -586,35 +666,57 @@ export function MapasConectaTab({
     setComputingRoute(true);
 
     try {
-      // Only approved community trash cans from Supabase + OSM bins (never debris or unapproved reports)
-      const supabaseBins = reports
-        .filter(
-          (r) => r.report_type === "trash_can" && r.status === "approved"
-        )
-        .map((r) => ({
-          kind: "supabase" as const,
-          id: r.id,
-          title: r.title,
-          wasteType: r.waste_type,
-          lat: r.lat,
-          lng: r.lng,
-        }));
+      const isDebrisFilter = wasteTypeFilter === "escombros";
 
-      const osmBins = osmTrashCans.map((b) => ({
-        kind: "osm" as const,
-        id: b.id,
-        title: b.title,
-        wasteType: b.wasteType,
-        lat: b.lat,
-        lng: b.lng,
-      }));
+      const candidateTargets = isDebrisFilter
+        ? visibleReports
+            .filter((r) => r.report_type === "debris_trash")
+            .map((r) => ({
+              kind: "escombros" as const,
+              id: r.id,
+              title: r.title,
+              wasteType: r.waste_type,
+              lat: r.lat,
+              lng: r.lng,
+            }))
+        : [
+            // Approved community trash cans matching the active waste filter
+            ...reports
+              .filter(
+                (r) =>
+                  r.report_type === "trash_can" &&
+                  r.status === "approved" &&
+                  matchesWasteTypeFilter(r, wasteTypeFilter)
+              )
+              .map((r) => ({
+                kind: "supabase" as const,
+                id: r.id,
+                title: r.title,
+                wasteType: r.waste_type,
+                lat: r.lat,
+                lng: r.lng,
+              })),
+            // OSM bins matching the active waste filter
+            ...visibleOsmTrashCans.map((b) => ({
+              kind: "osm" as const,
+              id: b.id,
+              title: b.title,
+              wasteType: b.wasteType,
+              lat: b.lat,
+              lng: b.lng,
+            })),
+          ];
 
-      const allBins = [...supabaseBins, ...osmBins];
-
-      if (!options?.specificBin && allBins.length === 0) {
+      if (!options?.specificBin && candidateTargets.length === 0) {
         setActiveRoute(null);
         setQuickBinMeta(null);
-        setQuickBinError("Aún no hay canecas registradas cerca.");
+        setQuickBinError(
+          isDebrisFilter
+            ? "No hay puntos de escombros visibles en este filtro."
+            : wasteTypeFilter === "todos"
+              ? "Aún no hay canecas registradas cerca."
+              : "No hay canecas aprobadas de este tipo registradas cerca."
+        );
         return;
       }
 
@@ -627,22 +729,24 @@ export function MapasConectaTab({
         setActiveRoute(null);
         setQuickBinMeta(null);
         setQuickBinError(
-          "Activa tu GPS dentro de Villa Carolina para ubicarte la caneca más cercana."
+          isDebrisFilter
+            ? "Activa tu GPS dentro de Villa Carolina para ubicar el punto de escombros más cercano."
+            : "Activa tu GPS dentro de Villa Carolina para ubicarte la caneca más cercana."
         );
         return;
       }
 
-      let target = options?.specificBin ?? allBins[0];
+      let target = options?.specificBin ?? candidateTargets[0];
       if (!options?.specificBin) {
         let bestDist = haversineMeters(origin, {
           lat: target.lat,
           lng: target.lng,
         });
-        for (const bin of allBins.slice(1)) {
-          const d = haversineMeters(origin, { lat: bin.lat, lng: bin.lng });
+        for (const item of candidateTargets.slice(1)) {
+          const d = haversineMeters(origin, { lat: item.lat, lng: item.lng });
           if (d < bestDist) {
             bestDist = d;
-            target = bin;
+            target = item;
           }
         }
       }
@@ -655,12 +759,29 @@ export function MapasConectaTab({
         setSelectedReportId(target.id);
       }
 
+      const filterBadgeLabel =
+        target.kind === "escombros"
+          ? "Punto de escombros más cercano"
+          : wasteTypeFilter === "reciclable"
+            ? "Caneca de reciclaje más cercana"
+            : wasteTypeFilter === "organico"
+              ? "Caneca orgánica más cercana"
+              : wasteTypeFilter === "ordinario_mixto"
+                ? "Caneca ordinaria/mixta más cercana"
+                : "Caneca más cercana encontrada";
+
       setRouteOrigin(origin);
       setRouteDestination({ lat: target.lat, lng: target.lng });
       setQuickBinMeta({
         title: target.title,
         wasteType: target.wasteType,
-        source: target.kind === "osm" ? "osm" : "comunitaria",
+        source:
+          target.kind === "osm"
+            ? "osm"
+            : target.kind === "escombros"
+              ? "escombros"
+              : "comunitaria",
+        badgeLabel: filterBadgeLabel,
       });
 
       const result = await calculateWalkingRoute({
@@ -752,6 +873,17 @@ export function MapasConectaTab({
             report.author_id,
             report.points_awarded
           );
+          const visual = resolveReportPinVisual(report);
+          await sendApprovalInboxMessage({
+            userId: report.author_id,
+            itemType: "map_report",
+            itemId: report.id,
+            itemTitle: report.title,
+            itemCategory: visual.label,
+            message:
+              "Tu reporte en el mapa fue validado por la comunidad y ya está activo en Villa Carolina (+50 pts).",
+            pointsAwarded: 50,
+          });
           void refreshProfile();
         }
         showToast(
@@ -774,7 +906,8 @@ export function MapasConectaTab({
   // Admin direct approve / reject
   const handleAdminStatus = async (
     report: MapReport,
-    status: "approved" | "rejected"
+    status: "approved" | "rejected",
+    rejectionReason?: string
   ) => {
     if (!isAdmin) return;
     setBusyAction(true);
@@ -794,16 +927,197 @@ export function MapasConectaTab({
           report.author_id,
           report.points_awarded
         );
+        const visual = resolveReportPinVisual(report);
+        await sendApprovalInboxMessage({
+          userId: report.author_id,
+          itemType: "map_report",
+          itemId: report.id,
+          itemTitle: report.title,
+          itemCategory: visual.label,
+          message:
+            "Tu reporte en el mapa fue aprobado por el administrador y ya está activo en Villa Carolina (+50 pts).",
+          pointsAwarded: 50,
+        });
         void refreshProfile();
+      }
+      if (status === "rejected" && rejectionReason) {
+        const visual = resolveReportPinVisual(report);
+        await sendRejectionInboxMessage({
+          userId: report.author_id,
+          itemType: "map_report",
+          itemId: report.id,
+          itemTitle: report.title,
+          itemCategory: visual.label,
+          reason: rejectionReason,
+          rejectedBy: user?.id ?? null,
+        });
       }
       showToast(
         status === "approved"
           ? wasPending
             ? "Reporte aprobado por [Admin] (+50 pts sumados al vecino)."
             : "Reporte aprobado por [Admin]."
-          : "Reporte rechazado y ocultado del mapa."
+          : "Reporte rechazado y motivo enviado al buzón del vecino."
       );
       if (status === "rejected") setSelectedReportId(null);
+      triggerReload();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  // Community or Admin approval of pending collection/solution evidence
+  const handleApprovePendingCollection = async (report: MapReport) => {
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    if (!selectedAgg) return;
+    if (!isAdmin && selectedAgg.userConfirmedResolved) {
+      showToast("Ya confirmaste esta recolección.");
+      return;
+    }
+
+    setBusyAction(true);
+    try {
+      if (!selectedAgg.userConfirmedResolved) {
+        const { error: voteErr } = await supabase
+          .from("map_report_votes")
+          .insert({
+            report_id: report.id,
+            user_id: user.id,
+            vote_type: "confirm_resolved",
+          });
+        if (voteErr && voteErr.code !== "23505") {
+          showToast(`No se pudo registrar tu aprobación: ${voteErr.message}`);
+          return;
+        }
+      }
+
+      const nextConfirmations = selectedAgg.userConfirmedResolved
+        ? selectedAgg.confirmResolved
+        : selectedAgg.confirmResolved + 1;
+      const shouldResolveNow =
+        isAdmin || nextConfirmations >= CONFIRMATIONS_TO_RESOLVE;
+      const isWasteReport = report.report_type !== "light_outage";
+
+      const { error: updateErr, collectionPointsAwardedByTrigger } =
+        await updateMapReportCollection({
+          reportId: report.id,
+          resolvedConfirmationsCount: nextConfirmations,
+          ...(isWasteReport
+            ? {
+                collectionStatus: shouldResolveNow
+                  ? "approved"
+                  : "pending_approval",
+              }
+            : {}),
+          markResolved: shouldResolveNow,
+        });
+
+      if (updateErr) {
+        showToast(`Error al aprobar recolección: ${updateErr.message}`);
+        return;
+      }
+
+      let pointsCredited = false;
+      if (isWasteReport && shouldResolveNow) {
+        pointsCredited = await awardCollectionPointsIfNeeded({
+          reportId: report.id,
+          collectedByType: report.collected_by_type,
+          collectorUserId: report.collected_by_user_id,
+          alreadyAwardedByTrigger: collectionPointsAwardedByTrigger,
+        });
+        const isSelfCollection = report.collected_by_type === "self";
+        const recipientUserId = report.collected_by_user_id ?? report.author_id;
+        await sendApprovalInboxMessage({
+          userId: recipientUserId,
+          itemType: "collection_evidence",
+          itemId: report.id,
+          itemTitle: report.title,
+          itemCategory: "Recolección aprobada",
+          message: isSelfCollection
+            ? `¡Gracias por cuidar Villa Carolina! Tu recolección ("La recogí yo") fue aprobada y el punto pasó a estado Resuelto (+${COLLECTION_REWARD_POINTS} pts).`
+            : 'Tu evidencia de recolección ("La recogió alguien más") fue aprobada y el punto pasó a estado Resuelto (sin puntos adicionales de recolección).',
+          pointsAwarded: isSelfCollection ? COLLECTION_REWARD_POINTS : 0,
+        });
+        if (pointsCredited) {
+          void refreshProfile();
+        }
+      }
+
+      if (shouldResolveNow) {
+        showToast(
+          pointsCredited
+            ? `¡Recolección aprobada! El reporte pasó a Resuelto (+${COLLECTION_REWARD_POINTS} pts al vecino).`
+            : "¡Recolección aprobada! El reporte pasó a estado Resuelto."
+        );
+      } else {
+        showToast(
+          `Aprobación registrada (${nextConfirmations}/${CONFIRMATIONS_TO_RESOLVE}). Falta 1 vecino más o un Admin.`
+        );
+      }
+      triggerReload();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  // Admin reject pending collection evidence (keeps point active, awards 0 points)
+  const handleRejectPendingCollection = async (
+    report: MapReport,
+    rejectionReason?: string
+  ) => {
+    if (!isAdmin) return;
+    setBusyAction(true);
+    try {
+      const oldEvidencePath = extractStoragePathFromUrl(
+        report.resolved_image_url
+      );
+
+      const { error: updateErr } = await updateMapReportCollection({
+        reportId: report.id,
+        resolvedImageUrl: null,
+        resolvedConfirmationsCount: 0,
+        collectedByType: null,
+        collectedByUserId: null,
+        collectionStatus: "rejected",
+        markResolved: false,
+      });
+
+      if (updateErr) {
+        showToast(`No se pudo rechazar la evidencia: ${updateErr.message}`);
+        return;
+      }
+
+      await supabase
+        .from("map_report_votes")
+        .delete()
+        .eq("report_id", report.id)
+        .eq("vote_type", "confirm_resolved");
+
+      if (oldEvidencePath) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([oldEvidencePath])
+          .catch(() => undefined);
+      }
+
+      if (rejectionReason) {
+        await sendRejectionInboxMessage({
+          userId: report.collected_by_user_id ?? report.author_id,
+          itemType: "collection_evidence",
+          itemId: report.id,
+          itemTitle: report.title,
+          itemCategory: "Evidencia de recolección",
+          reason: rejectionReason,
+          rejectedBy: user?.id ?? null,
+        });
+      }
+
+      showToast(
+        "Evidencia de recolección rechazada y motivo enviado al buzón del vecino."
+      );
       triggerReload();
     } finally {
       setBusyAction(false);
@@ -989,18 +1303,100 @@ export function MapasConectaTab({
 
         <span className="text-[11px] font-semibold text-slate-500 shrink-0">
           {visibleReports.length} pin{visibleReports.length === 1 ? "" : "es"}
-          {mapMode === "residuos" && osmTrashCans.length > 0
-            ? ` · ${osmTrashCans.length} OSM`
+          {mapMode === "residuos" && visibleOsmTrashCans.length > 0
+            ? ` · ${visibleOsmTrashCans.length} OSM`
             : ""}
         </span>
       </div>
+
+      {/* Horizontal waste-type filter chips (only in "Canecas y Basuras") */}
+      {mapMode === "residuos" && (
+        <div
+          role="group"
+          aria-label="Filtrar pines de Canecas y Basuras por tipo"
+          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+        >
+          {(
+            [
+              { id: "todos", label: "Todos" },
+              { id: "escombros", label: "Solo Escombros" },
+              { id: "reciclable", label: "Reciclaje / Aprovechable" },
+              { id: "organico", label: "Orgánico / Desechos" },
+              { id: "ordinario_mixto", label: "Mixto / Ordinario" },
+              ...(hasSpecialBins
+                ? [{ id: "especiales" as const, label: "Especiales" }]
+                : []),
+            ] as { id: WasteTypeFilter; label: string }[]
+          ).map((chip) => {
+            const active = wasteTypeFilter === chip.id;
+            const activeStyles =
+              chip.id === "escombros"
+                ? "bg-[#EA580C] text-white border-[#EA580C]"
+                : chip.id === "reciclable"
+                  ? "bg-[#0284C7] text-white border-[#0284C7]"
+                  : chip.id === "organico"
+                    ? "bg-[#16A34A] text-white border-[#16A34A]"
+                    : chip.id === "ordinario_mixto"
+                      ? "bg-[#1E293B] text-white border-[#1E293B]"
+                      : chip.id === "especiales"
+                        ? "bg-[#D97706] text-white border-[#D97706]"
+                        : "bg-[#18A878] text-white border-[#18A878]";
+
+            const inactiveIconTint =
+              chip.id === "escombros"
+                ? "text-[#EA580C]"
+                : chip.id === "reciclable"
+                  ? "text-[#0284C7]"
+                  : chip.id === "organico"
+                    ? "text-[#16A34A]"
+                    : chip.id === "ordinario_mixto"
+                      ? "text-[#1E293B]"
+                      : chip.id === "especiales"
+                        ? "text-[#D97706]"
+                        : "text-[#12855F]";
+
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setWasteTypeFilter(chip.id)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold border whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  active
+                    ? `${activeStyles} shadow-xs`
+                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                {chip.id === "todos" ? (
+                  <MapPinSvgIcon
+                    className={`w-3 h-3 shrink-0 ${active ? "text-white" : inactiveIconTint}`}
+                  />
+                ) : chip.id === "escombros" ? (
+                  <DebrisBricksIcon
+                    className={`w-3 h-3 shrink-0 ${active ? "text-white" : inactiveIconTint}`}
+                  />
+                ) : chip.id === "reciclable" ? (
+                  <TrashBinRecycleIcon
+                    className={`w-3.5 h-3.5 shrink-0 ${active ? "text-white" : inactiveIconTint}`}
+                  />
+                ) : (
+                  <TrashBinLidIcon
+                    className={`w-3 h-3 shrink-0 ${active ? "text-white" : inactiveIconTint}`}
+                  />
+                )}
+                <span>{chip.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Real Interactive Leaflet Map Container (always mounted & visible even with 0 reports or DB error) */}
       <div className="relative z-0 isolate h-[370px] sm:h-[400px] w-full rounded-3xl overflow-hidden border border-slate-200 shadow-sm bg-[#eaf2f5]">
         <LeafletMap
           mode={mapMode}
           reports={visibleReports}
-          osmTrashCans={osmTrashCans}
+          osmTrashCans={visibleOsmTrashCans}
           selectedReportId={selectedReport?.id ?? null}
           selectedOsmBinId={selectedOsmBin?.id ?? null}
           onSelectReport={(id) => {
@@ -1224,20 +1620,37 @@ export function MapasConectaTab({
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#18A878]/15 text-[#12855F] px-2.5 py-0.5 text-[10px] font-extrabold">
-                      <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
-                      <span>Caneca más cercana encontrada</span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                        quickBinMeta.source === "escombros"
+                          ? "bg-orange-100 text-orange-900"
+                          : "bg-[#18A878]/15 text-[#12855F]"
+                      }`}
+                    >
+                      {quickBinMeta.source === "escombros" ? (
+                        <DebrisBricksIcon className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
+                      )}
+                      <span>
+                        {quickBinMeta.badgeLabel ??
+                          "Caneca más cercana encontrada"}
+                      </span>
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
                         quickBinMeta.source === "osm"
                           ? "bg-amber-50 text-amber-900 border-amber-200"
-                          : "bg-emerald-50 text-emerald-900 border-emerald-200"
+                          : quickBinMeta.source === "escombros"
+                            ? "bg-orange-50 text-orange-900 border-orange-200"
+                            : "bg-emerald-50 text-emerald-900 border-emerald-200"
                       }`}
                     >
                       {quickBinMeta.source === "osm"
                         ? "Sistema OSM"
-                        : "Caneca comunitaria"}
+                        : quickBinMeta.source === "escombros"
+                          ? "Escombros / Basura"
+                          : "Caneca comunitaria"}
                     </span>
                   </div>
                   <h3 className="text-sm font-extrabold text-[#0B1C38]">
@@ -1245,7 +1658,10 @@ export function MapasConectaTab({
                   </h3>
                   {quickBinMeta.wasteType && (
                     <p className="text-[11px] text-slate-500 font-medium">
-                      Residuo: <strong>{quickBinMeta.wasteType}</strong>
+                      Residuo:{" "}
+                      <strong>
+                        {formatWasteTypeLabel(quickBinMeta.wasteType)}
+                      </strong>
                     </p>
                   )}
                 </div>
@@ -1614,9 +2030,27 @@ export function MapasConectaTab({
           </button>
         </div>
       ) : selectedReport && selectedAgg ? (
+        (() => {
+          const selectedVisual = resolveReportPinVisual(selectedReport);
+          return (
         <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                aria-hidden="true"
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${selectedVisual.chipBgClass} ${selectedVisual.chipBorderClass} ${selectedVisual.chipTextClass}`}
+              >
+                {selectedVisual.variant === "light_outage" ? (
+                  <StreetLampIcon className="w-4 h-4" />
+                ) : selectedVisual.variant === "debris_alert" ? (
+                  <DebrisBricksIcon className="w-4 h-4" />
+                ) : selectedVisual.variant === "bin_recyclable" ? (
+                  <TrashBinRecycleIcon className="w-4 h-4" />
+                ) : (
+                  <TrashBinLidIcon className="w-4 h-4" />
+                )}
+              </span>
+              <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {selectedReport.status === "approved" && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#18A878]/15 text-[#12855F] px-2.5 py-0.5 text-[10px] font-extrabold">
@@ -1633,10 +2067,18 @@ export function MapasConectaTab({
                     ✔ Resuelto
                   </span>
                 )}
-                {selectedReport.waste_type && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
-                    <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
-                    <span>{selectedReport.waste_type}</span>
+                {selectedReport.report_type !== "light_outage" && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${selectedVisual.badgeClass}`}
+                  >
+                    {selectedVisual.variant === "debris_alert" ? (
+                      <DebrisBricksIcon className="w-3 h-3 shrink-0" />
+                    ) : selectedVisual.variant === "bin_recyclable" ? (
+                      <RecycleTriangleIcon className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <TrashBinLidIcon className="w-3 h-3 shrink-0" />
+                    )}
+                    <span>{selectedVisual.label}</span>
                   </span>
                 )}
               </div>
@@ -1659,6 +2101,7 @@ export function MapasConectaTab({
                   {selectedReport.lng.toFixed(5)}
                 </span>
               </p>
+              </div>
             </div>
 
             {selectedReport.report_type !== "trash_can" && (
@@ -1696,17 +2139,98 @@ export function MapasConectaTab({
 
           {/* Resolution evidence photo if uploaded */}
           {selectedReport.resolved_image_url && (
-            <div className="space-y-1">
-              <div className="text-[10px] font-bold text-[#12855F] uppercase">
-                Foto de evidencia de solución ({selectedAgg.confirmResolved}/
-                {CONFIRMATIONS_TO_RESOLVE} confirmaciones)
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-[10px] font-bold text-[#12855F] uppercase">
+                  {selectedReport.report_type === "light_outage"
+                    ? "Foto de evidencia de solución"
+                    : "Foto de evidencia de recolección"}{" "}
+                  ({selectedAgg.confirmResolved}/{CONFIRMATIONS_TO_RESOLVE}{" "}
+                  confirmaciones)
+                </div>
+
+                {selectedReport.report_type !== "light_outage" &&
+                  selectedReport.collected_by_type === "self" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#18A878]/15 border border-[#18A878]/30 text-[#12855F] px-2 py-0.5 text-[10px] font-extrabold">
+                      <StarSvgIcon className="w-3 h-3 shrink-0" />
+                      <span>
+                        {selectedReport.status === "resolved"
+                          ? `Recogida por vecino (+${COLLECTION_REWARD_POINTS} pts)`
+                          : `La recogí yo (+${COLLECTION_REWARD_POINTS} pts al aprobar)`}
+                      </span>
+                    </span>
+                  )}
+
+                {selectedReport.report_type !== "light_outage" &&
+                  selectedReport.collected_by_type === "other" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 px-2 py-0.5 text-[10px] font-bold">
+                      La recogió alguien más
+                    </span>
+                  )}
               </div>
+
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={selectedReport.resolved_image_url}
-                alt="Evidencia de solución"
+                alt="Evidencia de recolección o solución"
                 className="w-full max-h-44 object-cover rounded-2xl border border-emerald-200 bg-emerald-50/40"
               />
+
+              {/* Community / Admin approval actions when evidence is awaiting validation */}
+              {selectedReport.status === "approved" && (
+                <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3 space-y-2">
+                  <p className="text-[11px] font-semibold text-amber-950 leading-snug">
+                    {selectedReport.report_type === "light_outage"
+                      ? `Evidencia en validación (${selectedAgg.confirmResolved}/${CONFIRMATIONS_TO_RESOLVE}). Confirma si ya quedó solucionado.`
+                      : `Recolección en validación (${selectedAgg.confirmResolved}/${CONFIRMATIONS_TO_RESOLVE}). Si la foto confirma que ya está limpia, apruébala para marcar el punto como Resuelto.`}
+                  </p>
+
+                  {isAdmin ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() =>
+                          void handleApprovePendingCollection(selectedReport)
+                        }
+                        className="rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:opacity-50 text-white py-2 px-2.5 text-[11px] font-extrabold transition cursor-pointer"
+                      >
+                        ✓ Aprobar y resolver [Admin]
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() =>
+                          setPendingRejectAction({
+                            kind: "collection_evidence",
+                            report: selectedReport,
+                          })
+                        }
+                        className="rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2 px-2.5 text-[11px] font-extrabold transition cursor-pointer"
+                      >
+                        ✕ Rechazar evidencia
+                      </button>
+                    </div>
+                  ) : selectedAgg.userConfirmedResolved ? (
+                    <p className="text-[11px] font-bold text-[#12855F]">
+                      ✓ Ya confirmaste esta evidencia. Esperando aprobación de
+                      otro vecino o de un Admin.
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() =>
+                        void handleApprovePendingCollection(selectedReport)
+                      }
+                      className="w-full rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:opacity-50 text-white py-2 px-3 text-xs font-extrabold transition cursor-pointer"
+                    >
+                      ✓ Aprobar recolección ({selectedAgg.confirmResolved}/
+                      {CONFIRMATIONS_TO_RESOLVE})
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1760,7 +2284,10 @@ export function MapasConectaTab({
                     type="button"
                     disabled={busyAction}
                     onClick={() =>
-                      void handleAdminStatus(selectedReport, "rejected")
+                      setPendingRejectAction({
+                        kind: "map_report",
+                        report: selectedReport,
+                      })
                     }
                     className="rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 py-2 text-xs font-extrabold cursor-pointer"
                   >
@@ -1775,35 +2302,52 @@ export function MapasConectaTab({
           {selectedReport.status === "approved" && (
             <div className="space-y-2 pt-1">
               {selectedReport.report_type === "trash_can" ? (
-                <div className="grid grid-cols-2 gap-2">
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleRouteToNearestBin({
+                          specificBin: {
+                            kind: "supabase",
+                            id: selectedReport.id,
+                            title: selectedReport.title,
+                            wasteType: selectedReport.waste_type,
+                            lat: selectedReport.lat,
+                            lng: selectedReport.lng,
+                          },
+                        })
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#18A878] hover:bg-[#12855F] text-white py-2.5 px-3 text-xs font-extrabold cursor-pointer"
+                    >
+                      <CompassDirectionIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Ruta más rápida</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGeminiModalOpen(true)}
+                      className="rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2.5 px-3 text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                    >
+                      <SparklesSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Solicitud IA</span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() =>
-                      void handleRouteToNearestBin({
-                        specificBin: {
-                          kind: "supabase",
-                          id: selectedReport.id,
-                          title: selectedReport.title,
-                          wasteType: selectedReport.waste_type,
-                          lat: selectedReport.lat,
-                          lng: selectedReport.lng,
-                        },
-                      })
-                    }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#18A878] hover:bg-[#12855F] text-white py-2.5 px-3 text-xs font-extrabold cursor-pointer"
+                    onClick={() => {
+                      if (!user) {
+                        openAuthModal();
+                        return;
+                      }
+                      setResolveModalOpen(true);
+                    }}
+                    className="w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-2.5 px-3 text-xs font-bold transition cursor-pointer inline-flex items-center justify-center gap-1.5"
                   >
-                    <CompassDirectionIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span>Ruta más rápida</span>
+                    <CheckCircleSvgIcon className="w-3.5 h-3.5 shrink-0 text-[#12855F]" />
+                    <span>Ya está recogida</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setGeminiModalOpen(true)}
-                    className="rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2.5 px-3 text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5"
-                  >
-                    <SparklesSvgIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span>Solicitud IA</span>
-                  </button>
-                </div>
+                </>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-2">
@@ -1842,18 +2386,19 @@ export function MapasConectaTab({
                       <span>
                         {selectedReport.report_type === "light_outage"
                           ? "Ya lo arreglaron"
-                          : "Recogido"}
+                          : "Ya está recogida"}
                       </span>
                     </button>
                   </div>
 
-                  {selectedAgg.confirmResolved > 0 && (
-                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-semibold">
-                      ⏳ Confirmaciones de solución:{" "}
-                      {selectedAgg.confirmResolved}/{CONFIRMATIONS_TO_RESOLVE}{" "}
-                      vecinos (o 1 Admin para cerrar).
-                    </div>
-                  )}
+                  {selectedAgg.confirmResolved > 0 &&
+                    !selectedReport.resolved_image_url && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-semibold">
+                        ⏳ Confirmaciones de solución:{" "}
+                        {selectedAgg.confirmResolved}/{CONFIRMATIONS_TO_RESOLVE}{" "}
+                        vecinos (o 1 Admin para cerrar).
+                      </div>
+                    )}
 
                   <button
                     type="button"
@@ -1885,6 +2430,8 @@ export function MapasConectaTab({
             </div>
           )}
         </div>
+          );
+        })()
       ) : (
         <div className="rounded-3xl bg-white border border-slate-200/90 p-4 text-center space-y-1">
           <p className="text-xs font-bold text-[#0B1C38]">
@@ -1912,6 +2459,7 @@ export function MapasConectaTab({
           <div className="space-y-2">
             {visibleReports.map((rep) => {
               const isSelected = selectedReport?.id === rep.id;
+              const repVisual = resolveReportPinVisual(rep);
 
               return (
                 <div
@@ -1934,14 +2482,16 @@ export function MapasConectaTab({
                   >
                     <span
                       aria-hidden="true"
-                      className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200 text-[#0B1C38] flex items-center justify-center shrink-0 mt-0.5"
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${repVisual.chipBgClass} ${repVisual.chipBorderClass} ${repVisual.chipTextClass}`}
                     >
-                      {rep.report_type === "light_outage" ? (
+                      {repVisual.variant === "light_outage" ? (
                         <StreetLampIcon className="w-4 h-4" />
-                      ) : rep.report_type === "trash_can" ? (
-                        <TrashBinLidIcon className="w-4 h-4 text-[#12855F]" />
-                      ) : (
+                      ) : repVisual.variant === "debris_alert" ? (
                         <DebrisBricksIcon className="w-4 h-4" />
+                      ) : repVisual.variant === "bin_recyclable" ? (
+                        <TrashBinRecycleIcon className="w-4 h-4" />
+                      ) : (
+                        <TrashBinLidIcon className="w-4 h-4" />
                       )}
                     </span>
                     <div className="min-w-0">
@@ -1959,6 +2509,13 @@ export function MapasConectaTab({
                         {rep.status === "resolved" && (
                           <span className="rounded-full bg-slate-200 text-slate-700 px-2 py-0.2 text-[9px] font-extrabold">
                             ✔ Resuelto
+                          </span>
+                        )}
+                        {rep.report_type !== "light_outage" && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.2 text-[9px] font-bold ${repVisual.badgeClass}`}
+                          >
+                            {repVisual.label}
                           </span>
                         )}
                       </div>
@@ -2054,6 +2611,8 @@ export function MapasConectaTab({
           open={createModalOpen}
           reportType={createModalType}
           initialCoords={pickedReportCoords}
+          autoLocateOnOpen={!reportCoordsManuallyPicked}
+          onGpsCoordsDetected={setUserLocation}
           tourPreviewMode={createModalDemoMode && microTourStep === "1c"}
           onTourBack={() => {
             setCreateModalOpen(false);
@@ -2072,6 +2631,7 @@ export function MapasConectaTab({
           }}
           onRequestPickOnMap={() => {
             setCreateModalOpen(false);
+            setReportCoordsManuallyPicked(true);
             setPickingTarget("report");
           }}
           onClose={() => {
@@ -2108,6 +2668,32 @@ export function MapasConectaTab({
         report={selectedReport}
         supportsCount={selectedAgg?.affects ?? 1}
         onClose={() => setGeminiModalOpen(false)}
+      />
+
+      {/* Admin Rejection Reason Modal */}
+      <RejectReasonModal
+        open={Boolean(pendingRejectAction)}
+        itemType={pendingRejectAction?.kind ?? "map_report"}
+        itemTitle={pendingRejectAction?.report.title ?? ""}
+        itemCategory={
+          pendingRejectAction
+            ? pendingRejectAction.kind === "collection_evidence"
+              ? "Evidencia de recolección"
+              : resolveReportPinVisual(pendingRejectAction.report).label
+            : null
+        }
+        busy={busyAction}
+        onCancel={() => setPendingRejectAction(null)}
+        onConfirm={async (reason) => {
+          if (!pendingRejectAction) return;
+          const action = pendingRejectAction;
+          if (action.kind === "map_report") {
+            await handleAdminStatus(action.report, "rejected", reason);
+          } else {
+            await handleRejectPendingCollection(action.report, reason);
+          }
+          setPendingRejectAction(null);
+        }}
       />
     </section>
   );

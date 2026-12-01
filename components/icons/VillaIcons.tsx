@@ -127,6 +127,33 @@ export function TrashBinLidIcon({ className = "w-3.5 h-3.5", ...props }: IconPro
   );
 }
 
+/** Bote de reciclaje (caneca blanca/clara con símbolo de reciclaje) */
+export function TrashBinRecycleIcon({
+  className = "w-4 h-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <path d="M3.5 6h17" />
+      <path d="M8.5 6V4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v2" />
+      <path d="M5.8 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7.4A1.5 1.5 0 0 0 17.2 20l1-14Z" />
+      <path d="M12 10.2l-1.9 3.1h3.8L12 10.2Z" strokeWidth={1.55} />
+      <path d="M10.1 13.3l-.9 1.6h2.1" strokeWidth={1.55} />
+      <path d="M13.9 13.3l.9 1.6h-2.1" strokeWidth={1.55} />
+    </svg>
+  );
+}
+
 /** Montón de escombros / ladrillos rotos (silueta) para "Registrar escombros o basura" */
 export function DebrisBricksIcon({ className = "w-3.5 h-3.5", ...props }: IconProps) {
   return (
@@ -968,6 +995,26 @@ export function MailSvgIcon({ className = "w-3.5 h-3.5", ...props }: IconProps) 
     >
       <rect x="2" y="4" width="20" height="16" rx="2" />
       <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </svg>
+  );
+}
+
+/** Buzón de mensajes / notificaciones (bandeja de entrada vectorial) */
+export function MailboxSvgIcon({ className = "w-4 h-4", ...props }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.95}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z" />
     </svg>
   );
 }

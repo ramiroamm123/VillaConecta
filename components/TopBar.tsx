@@ -2,19 +2,27 @@
 
 import Image from "next/image";
 import { useAuth } from "@/components/AuthProvider";
-import { SignalOffIcon, SirenBeaconIcon } from "@/components/icons/VillaIcons";
+import {
+  MailboxSvgIcon,
+  SignalOffIcon,
+  SirenBeaconIcon,
+} from "@/components/icons/VillaIcons";
 
 interface TopBarProps {
   isOffline: boolean;
+  unreadInboxCount?: number;
   onOpenSinSenal: () => void;
   onOpenCuadrante: () => void;
+  onOpenInbox: () => void;
   onOpenMicroTour: () => void;
 }
 
 export function TopBar({
   isOffline,
+  unreadInboxCount = 0,
   onOpenSinSenal,
   onOpenCuadrante,
+  onOpenInbox,
   onOpenMicroTour,
 }: TopBarProps) {
   const { user, profile, openAuthModal } = useAuth();
@@ -111,6 +119,28 @@ export function TopBar({
                 }`}
                 aria-hidden="true"
               />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenInbox}
+            aria-label={
+              unreadInboxCount > 0
+                ? `Abrir buzón (${unreadInboxCount} sin leer)`
+                : "Abrir buzón de notificaciones"
+            }
+            title="Buzón de notificaciones"
+            className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#0B1C38] border border-slate-200/90 flex items-center justify-center shrink-0 transition cursor-pointer"
+          >
+            <MailboxSvgIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            {unreadInboxCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none flex items-center justify-center border-[1.5px] border-white"
+              >
+                {unreadInboxCount > 9 ? "9+" : unreadInboxCount}
+              </span>
             )}
           </button>
 

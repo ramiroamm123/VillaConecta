@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import {
   WASTE_TYPES,
   awardReportPointsIfNeeded,
   insertMapReportRecord,
+  resolveReportPinVisual,
   type MapReportType,
 } from "@/lib/mapReports";
+import { sendApprovalInboxMessage } from "@/lib/inboxMessages";
 import type { LatLngPoint } from "@/lib/routing";
 import { saveLastLocation } from "@/lib/lastLocation";
 import { isPointInsideVillaCarolina } from "@/lib/villaCarolinaBounds";
@@ -28,6 +30,8 @@ interface MapReportModalProps {
   open: boolean;
   reportType: MapReportType;
   initialCoords: LatLngPoint;
+  autoLocateOnOpen?: boolean;
+  onGpsCoordsDetected?: (point: LatLngPoint) => void;
   onRequestPickOnMap: () => void;
   onClose: () => void;
   onCreated: (message: string) => void;
@@ -41,6 +45,8 @@ export function MapReportModal({
   open,
   reportType,
   initialCoords,
+  autoLocateOnOpen = true,
+  onGpsCoordsDetected,
   onRequestPickOnMap,
   onClose,
   onCreated,
@@ -57,6 +63,14 @@ export function MapReportModal({
   const [wasteType, setWasteType] = useState<string>(
     reportType === "debris_trash" ? "Escombros / Voluminosos" : "Reciclable"
   );
+  const [lastReportType, setLastReportType] =
+    useState<MapReportType>(reportType);
+  if (reportType !== lastReportType) {
+    setLastReportType(reportType);
+    setWasteType(
+      reportType === "debris_trash" ? "Escombros / Voluminosos" : "Reciclable"
+    );
+  }
   const [coords, setCoords] = useState<LatLngPoint>(initialCoords);
   const [locating, setLocating] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -64,6 +78,12 @@ export function MapReportModal({
   const [approveDirect, setApproveDirect] = useState(isAdmin);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const gpsRequestIdRef = useRef(0);
+  const onGpsCoordsDetectedRef = useRef(onGpsCoordsDetected);
+
+  useEffect(() => {
+    onGpsCoordsDetectedRef.current = onGpsCoordsDetected;
+  }, [onGpsCoordsDetected]);
 
   // Sync coords if parent updated picked map location
   const activeLat = initialCoords.lat;
@@ -77,6 +97,87 @@ export function MapReportModal({
     setCoords({ lat: activeLat, lng: activeLng });
   }
 
+  const requestGpsPosition = useCallback(
+    (manual: boolean) => {
+      if (typeof window === "undefined" || !("geolocation" in navigator)) {
+        if (manual) {
+          setErrorMsg("Tu dispositivo no soporta geolocalización GPS.");
+        }
+        return;
+      }
+
+      const reqId = gpsRequestIdRef.current + 1;
+      gpsRequestIdRef.current = reqId;
+      setLocating(true);
+      if (manual) {
+        setErrorMsg(null);
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (gpsRequestIdRef.current !== reqId) return;
+
+          const nextLat = pos.coords.latitude;
+          const nextLng = pos.coords.longitude;
+          saveLastLocation({
+            lat: nextLat,
+            lng: nextLng,
+            accuracy: pos.coords.accuracy,
+          });
+          setCoords({
+            lat: nextLat,
+            lng: nextLng,
+          });
+          onGpsCoordsDetectedRef.current?.({ lat: nextLat, lng: nextLng });
+
+          if (!isPointInsideVillaCarolina(nextLat, nextLng)) {
+            if (manual) {
+              setErrorMsg(
+                "Este punto está fuera del perímetro de Villa Carolina. Usa 'Elegir en el mapa' para señalar un punto dentro del barrio."
+              );
+            }
+          } else {
+            setErrorMsg((prev) =>
+              prev && prev.includes("perímetro") ? null : prev
+            );
+          }
+          setLocating(false);
+        },
+        () => {
+          if (gpsRequestIdRef.current !== reqId) return;
+          if (manual) {
+            setErrorMsg(
+              "No se pudo obtener tu GPS. Puedes elegir el punto tocando el mapa."
+            );
+          }
+          setLocating(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    },
+    []
+  );
+
+  // Automatically attempt to capture live GPS when the report modal opens fresh
+  useEffect(() => {
+    if (!open) {
+      gpsRequestIdRef.current += 1;
+      return;
+    }
+    if (!autoLocateOnOpen || tourPreviewMode) {
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      requestGpsPosition(false);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+      gpsRequestIdRef.current += 1;
+    };
+  }, [open, autoLocateOnOpen, tourPreviewMode, requestGpsPosition]);
+
   if (!open) return null;
 
   const isInsidePerimeter = isPointInsideVillaCarolina(coords.lat, coords.lng);
@@ -89,40 +190,19 @@ export function MapReportModal({
         : "Registrar escombros o basura";
 
   const handleUseMyGps = () => {
-    if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      setErrorMsg("Tu dispositivo no soporta geolocalización GPS.");
-      return;
-    }
-    setLocating(true);
-    setErrorMsg(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        saveLastLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-        });
-        const nextLat = pos.coords.latitude;
-        const nextLng = pos.coords.longitude;
-        setCoords({
-          lat: nextLat,
-          lng: nextLng,
-        });
-        if (!isPointInsideVillaCarolina(nextLat, nextLng)) {
-          setErrorMsg(
-            "Este punto está fuera del perímetro de Villa Carolina. Usa 'Elegir en el mapa' para señalar un punto dentro del barrio."
-          );
-        }
-        setLocating(false);
-      },
-      () => {
-        setErrorMsg(
-          "No se pudo obtener tu GPS. Puedes elegir el punto tocando el mapa."
-        );
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    requestGpsPosition(true);
+  };
+
+  const handleCloseModal = () => {
+    gpsRequestIdRef.current += 1;
+    setLocating(false);
+    onClose();
+  };
+
+  const handlePickOnMap = () => {
+    gpsRequestIdRef.current += 1;
+    setLocating(false);
+    onRequestPickOnMap();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -204,6 +284,20 @@ export function MapReportModal({
 
       if (finalStatus === "approved") {
         await awardReportPointsIfNeeded(insertedId, user.id, pointsAwarded);
+        const visual = resolveReportPinVisual({
+          report_type: reportType,
+          waste_type: reportType === "light_outage" ? null : wasteType,
+        });
+        await sendApprovalInboxMessage({
+          userId: user.id,
+          itemType: "map_report",
+          itemId: insertedId,
+          itemTitle: title.trim(),
+          itemCategory: visual.label,
+          message:
+            "Tu reporte en el mapa fue publicado y aprobado directamente en Villa Carolina (+50 pts).",
+          pointsAwarded: 50,
+        });
         void refreshProfile();
       }
 
@@ -230,7 +324,7 @@ export function MapReportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-report-modal-title"
-      onClick={onClose}
+      onClick={handleCloseModal}
     >
       <div
         className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden"
@@ -281,7 +375,7 @@ export function MapReportModal({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               aria-label="Cerrar formulario"
               className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-sm font-bold cursor-pointer shrink-0"
             >
@@ -328,8 +422,16 @@ export function MapReportModal({
                   <MapPinSvgIcon className="w-3.5 h-3.5 text-[#12855F]" />
                   <span>Ubicación del pin</span>
                 </span>
-                <span className="font-mono text-[11px] text-slate-600">
-                  {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
+                <span className="font-mono text-[11px] text-slate-600 inline-flex items-center gap-1.5">
+                  {locating && (
+                    <span className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-[#12855F]">
+                      <span className="w-2 h-2 rounded-full bg-[#18A878] animate-pulse" />
+                      <span>Detectando GPS...</span>
+                    </span>
+                  )}
+                  <span>
+                    {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
+                  </span>
                 </span>
               </div>
               {!isInsidePerimeter ? (
@@ -349,11 +451,11 @@ export function MapReportModal({
                   disabled={locating}
                   className="rounded-xl bg-white hover:bg-slate-100 border border-slate-200 py-2 px-2.5 text-[11px] font-bold text-[#0B1C38] cursor-pointer disabled:opacity-50"
                 >
-                  {locating ? "Buscando GPS..." : "Usar mi GPS"}
+                  {locating ? "Detectando GPS..." : "Usar mi GPS"}
                 </button>
                 <button
                   type="button"
-                  onClick={tourPreviewMode ? undefined : onRequestPickOnMap}
+                  onClick={tourPreviewMode ? undefined : handlePickOnMap}
                   disabled={tourPreviewMode}
                   className="rounded-xl bg-[#0B1C38] hover:bg-[#142e59] disabled:opacity-70 text-white py-2 px-2.5 text-[11px] font-bold cursor-pointer disabled:cursor-default"
                 >
@@ -516,7 +618,7 @@ export function MapReportModal({
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseModal}
                 className="rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1C38] py-3 px-4 text-xs font-bold cursor-pointer"
               >
                 {tourPreviewMode ? "Cerrar vista previa" : "Cancelar"}

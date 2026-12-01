@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   VILLA_CAROLINA_CENTER,
+  resolveReportPinVisual,
   type MapMode,
   type MapReport,
 } from "@/lib/mapReports";
@@ -52,16 +53,22 @@ function escapeHtml(value: string): string {
 }
 
 function createReportIcon(report: MapReport, selected: boolean): L.DivIcon {
-  const svgIcon =
-    report.report_type === "light_outage"
-      ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0B1C38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V7a3 3 0 0 1 3-3h5.5"/><path d="M3.5 21h5"/><path d="M13 4h5.5a1.5 1.5 0 0 1 1.5 1.5V7h-7V4Z"/><path d="M16.5 10v2.5"/><path d="M13.2 9.5l-1.2 2"/><path d="M19.8 9.5l1.2 2"/></svg>`
-      : report.report_type === "trash_can"
-        ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#12855F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-14"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`
-        : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="15" width="8" height="4.5" rx="0.8"/><rect x="13" y="15.5" width="8.5" height="4" rx="0.8"/><path d="M6 15l1.5-4.5 6.5 1.2L12.5 15"/><path d="M14 11.5l3.5-3 3.5 3.5-2.5 3.5"/><path d="M10.5 7.5l2.5-2.5 2 1.8"/></svg>`;
+  const visual = resolveReportPinVisual(report);
+
+  let svgIcon: string;
+  if (visual.variant === "light_outage") {
+    svgIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="${visual.iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V7a3 3 0 0 1 3-3h5.5"/><path d="M3.5 21h5"/><path d="M13 4h5.5a1.5 1.5 0 0 1 1.5 1.5V7h-7V4Z"/><path d="M16.5 10v2.5"/><path d="M13.2 9.5l-1.2 2"/><path d="M19.8 9.5l1.2 2"/></svg>`;
+  } else if (visual.variant === "debris_alert") {
+    svgIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="${visual.iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="15" width="8" height="4.5" rx="0.8" fill="${visual.iconFill}"/><rect x="13" y="15.5" width="8.5" height="4" rx="0.8" fill="${visual.iconFill}"/><path d="M6 15l1.5-4.5 6.5 1.2L12.5 15" fill="${visual.iconFill}"/><path d="M14 11.5l3.5-3 3.5 3.5-2.5 3.5" fill="${visual.iconFill}"/><path d="M10.5 7.5l2.5-2.5 2 1.8"/></svg>`;
+  } else if (visual.variant === "bin_recyclable") {
+    svgIcon = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="${visual.iconColor}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h17"/><path d="M8.5 6V4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v2"/><path d="M5.8 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7.4A1.5 1.5 0 0 0 17.2 20l1-14Z" fill="${visual.iconFill}"/><path d="M12 10.2l-1.9 3.1h3.8L12 10.2Z" stroke-width="1.55"/><path d="M10.1 13.3l-.9 1.6h2.1" stroke-width="1.55"/><path d="M13.9 13.3l.9 1.6h-2.1" stroke-width="1.55"/></svg>`;
+  } else {
+    svgIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="${visual.iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-14Z" fill="${visual.iconFill}"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+  }
 
   const borderColor =
     report.status === "approved"
-      ? "#0B1C38"
+      ? visual.approvedBorderColor
       : report.status === "resolved"
         ? "#64748b"
         : "#d97706";

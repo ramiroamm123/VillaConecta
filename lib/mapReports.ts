@@ -9,6 +9,14 @@ export type MapReportStatus =
   | "resolved"
   | "rejected";
 export type MapVoteType = "like" | "dislike" | "affect" | "confirm_resolved";
+export type CollectedByType = "self" | "other";
+export type CollectionValidationStatus =
+  | "none"
+  | "pending_approval"
+  | "approved"
+  | "rejected";
+
+export const COLLECTION_REWARD_POINTS = 100;
 
 export interface MapReport {
   id: string;
@@ -32,6 +40,10 @@ export interface MapReport {
   resolved_image_url: string | null;
   resolved_confirmations_count: number;
   resolved_at: string | null;
+  collected_by_type: CollectedByType | null;
+  collected_by_user_id: string | null;
+  collection_status: CollectionValidationStatus;
+  collection_points_awarded: boolean;
   created_at: string;
 }
 
@@ -60,7 +72,7 @@ export const CONFIRMATIONS_TO_RESOLVE = 2;
 
 export const WASTE_TYPES = [
   "Reciclable",
-  "Orgánico",
+  "Orgánico / Desechos",
   "Ordinario",
   "Escombros / Voluminosos",
   "Mixto",
@@ -180,6 +192,21 @@ export function normalizeMapReport(row: Record<string, unknown>): MapReport {
         row.resolved_confirmations_count ?? row.resolution_confirmations ?? 0
       ) || 0,
     resolved_at: typeof row.resolved_at === "string" ? row.resolved_at : null,
+    collected_by_type:
+      row.collected_by_type === "self" || row.collected_by_type === "other"
+        ? row.collected_by_type
+        : null,
+    collected_by_user_id:
+      typeof row.collected_by_user_id === "string"
+        ? row.collected_by_user_id
+        : null,
+    collection_status:
+      row.collection_status === "pending_approval" ||
+      row.collection_status === "approved" ||
+      row.collection_status === "rejected"
+        ? row.collection_status
+        : "none",
+    collection_points_awarded: Boolean(row.collection_points_awarded),
     created_at:
       typeof row.created_at === "string"
         ? row.created_at
@@ -406,4 +433,370 @@ export async function awardReportPointsIfNeeded(
   } catch {
     return false;
   }
+}
+
+export interface UpdateCollectionPayload {
+  reportId: string;
+  resolvedImageUrl?: string | null;
+  resolvedConfirmationsCount?: number;
+  collectedByType?: CollectedByType | null;
+  collectedByUserId?: string | null;
+  collectionStatus?: CollectionValidationStatus;
+  markResolved?: boolean;
+}
+
+/**
+ * Updates collection/resolution columns on public.map_reports with graceful fallback
+ * if optional collection columns haven't been migrated in Supabase yet.
+ */
+export async function updateMapReportCollection(
+  input: UpdateCollectionPayload
+): Promise<{
+  error: { message: string; code?: string } | null;
+  collectionPointsAwardedByTrigger: boolean;
+}> {
+  const basePatch: Record<string, unknown> = {};
+  if (input.resolvedImageUrl !== undefined) {
+    basePatch.resolved_image_url = input.resolvedImageUrl;
+  }
+  if (input.resolvedConfirmationsCount !== undefined) {
+    basePatch.resolved_confirmations_count = input.resolvedConfirmationsCount;
+  }
+  if (input.markResolved) {
+    basePatch.status = "resolved";
+    basePatch.resolved_at = new Date().toISOString();
+  }
+
+  const extendedPatch: Record<string, unknown> = { ...basePatch };
+  if (input.collectedByType !== undefined) {
+    extendedPatch.collected_by_type = input.collectedByType;
+  }
+  if (input.collectedByUserId !== undefined) {
+    extendedPatch.collected_by_user_id = input.collectedByUserId;
+  }
+  if (input.collectionStatus !== undefined) {
+    extendedPatch.collection_status = input.collectionStatus;
+  }
+
+  const { data, error } = await supabase
+    .from("map_reports")
+    .update(extendedPatch)
+    .eq("id", input.reportId)
+    .select("*")
+    .maybeSingle();
+
+  if (!error) {
+    const row = (data ?? null) as Record<string, unknown> | null;
+    return {
+      error: null,
+      collectionPointsAwardedByTrigger: Boolean(
+        row?.collection_points_awarded
+      ),
+    };
+  }
+
+  // Fallback if the new collection columns are not yet present in Supabase
+  const msg = (error.message ?? "").toLowerCase();
+  if (
+    error.code === "PGRST204" ||
+    error.code === "42703" ||
+    msg.includes("collected_by") ||
+    msg.includes("collection_status") ||
+    msg.includes("collection_points_awarded")
+  ) {
+    const { error: fallbackErr } = await supabase
+      .from("map_reports")
+      .update(basePatch)
+      .eq("id", input.reportId);
+
+    return {
+      error: fallbackErr,
+      collectionPointsAwardedByTrigger: false,
+    };
+  }
+
+  return { error, collectionPointsAwardedByTrigger: false };
+}
+
+const COLLECTION_AWARD_LOCAL_PREFIX = "villaconecta_collection_pts_awarded_";
+
+function hasLocalCollectionAward(reportId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.localStorage.getItem(COLLECTION_AWARD_LOCAL_PREFIX + reportId) ===
+      "true"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function markLocalCollectionAward(reportId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      COLLECTION_AWARD_LOCAL_PREFIX + reportId,
+      "true"
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Awards +100 pts ONCE to the neighbor who selected "La recogí yo" ('self')
+ * when a waste/debris/bin collection is approved and the report moves to 'resolved'.
+ * Idempotent against refreshes, re-opens, and DB trigger execution.
+ */
+export async function awardCollectionPointsIfNeeded(params: {
+  reportId: string;
+  collectedByType: CollectedByType | null;
+  collectorUserId: string | null;
+  alreadyAwardedByTrigger?: boolean;
+}): Promise<boolean> {
+  const {
+    reportId,
+    collectedByType,
+    collectorUserId,
+    alreadyAwardedByTrigger,
+  } = params;
+
+  if (collectedByType !== "self" || !collectorUserId) {
+    return false;
+  }
+  if (alreadyAwardedByTrigger) {
+    markLocalCollectionAward(reportId);
+    return true;
+  }
+  if (hasLocalCollectionAward(reportId)) {
+    return false;
+  }
+
+  try {
+    const { data: rep } = await supabase
+      .from("map_reports")
+      .select("*")
+      .eq("id", reportId)
+      .maybeSingle();
+
+    const repRow = (rep ?? null) as Record<string, unknown> | null;
+    if (repRow?.collection_points_awarded) {
+      markLocalCollectionAward(reportId);
+      return false;
+    }
+    if (repRow && repRow.status !== "resolved") {
+      return false;
+    }
+    if (repRow && repRow.collection_status === "rejected") {
+      return false;
+    }
+
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("points")
+      .eq("id", collectorUserId)
+      .maybeSingle();
+
+    if (!prof) return false;
+
+    const nextPoints = (Number(prof.points ?? 0) || 0) + COLLECTION_REWARD_POINTS;
+    const nextRole = getNeighborRank(nextPoints).label;
+
+    let { error: profErr } = await supabase
+      .from("profiles")
+      .update({ points: nextPoints, neighborhood_role: nextRole })
+      .eq("id", collectorUserId);
+
+    if (
+      profErr &&
+      profErr.message.toLowerCase().includes("neighborhood_role")
+    ) {
+      const retry = await supabase
+        .from("profiles")
+        .update({ points: nextPoints })
+        .eq("id", collectorUserId);
+      profErr = retry.error;
+    }
+
+    if (profErr) return false;
+
+    markLocalCollectionAward(reportId);
+
+    // Best-effort mark idempotent flag in DB (ignore if column not yet migrated)
+    await supabase
+      .from("map_reports")
+      .update({
+        collection_points_awarded: true,
+        collection_status: "approved",
+      })
+      .eq("id", reportId);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type ReportPinVisualVariant =
+  | "light_outage"
+  | "bin_recyclable"
+  | "bin_organic"
+  | "bin_ordinary"
+  | "bin_special"
+  | "bin_default"
+  | "debris_alert";
+
+export interface ReportPinVisualStyle {
+  variant: ReportPinVisualVariant;
+  iconColor: string;
+  iconFill: string;
+  approvedBorderColor: string;
+  chipBgClass: string;
+  chipBorderClass: string;
+  chipTextClass: string;
+  badgeClass: string;
+  label: string;
+}
+
+function normalizeWasteKey(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function formatWasteTypeLabel(
+  raw: string | null | undefined,
+  fallback = ""
+): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return fallback;
+  const key = normalizeWasteKey(trimmed);
+  if (key === "organico" || key === "organico / desechos") {
+    return "Orgánico / Desechos";
+  }
+  return trimmed;
+}
+
+/**
+ * Resolves consistent vector icon variant, colors, and category label
+ * for MapasConecta pins, detail cards, and list items.
+ */
+export function resolveReportPinVisual(
+  report: Pick<MapReport, "report_type" | "waste_type">
+): ReportPinVisualStyle {
+  if (report.report_type === "light_outage") {
+    return {
+      variant: "light_outage",
+      iconColor: "#0B1C38",
+      iconFill: "none",
+      approvedBorderColor: "#0B1C38",
+      chipBgClass: "bg-slate-50",
+      chipBorderClass: "border-slate-200",
+      chipTextClass: "text-[#0B1C38]",
+      badgeClass: "bg-slate-100 border-slate-200 text-[#0B1C38]",
+      label: "Falta de luz",
+    };
+  }
+
+  if (report.report_type === "debris_trash") {
+    return {
+      variant: "debris_alert",
+      iconColor: "#EA580C",
+      iconFill: "#FFEDD5",
+      approvedBorderColor: "#EA580C",
+      chipBgClass: "bg-orange-50",
+      chipBorderClass: "border-orange-300",
+      chipTextClass: "text-[#EA580C]",
+      badgeClass: "bg-orange-50 border-orange-300 text-orange-900",
+      label: formatWasteTypeLabel(report.waste_type, "Escombros / Basura"),
+    };
+  }
+
+  // report_type === "trash_can" — style dynamically by selected waste_type
+  const w = normalizeWasteKey(report.waste_type);
+
+  if (
+    w.includes("recicl") ||
+    (w.includes("aprovech") && !w.includes("no aprovech"))
+  ) {
+    return {
+      variant: "bin_recyclable",
+      iconColor: "#0284C7",
+      iconFill: "#F8FAFC",
+      approvedBorderColor: "#0284C7",
+      chipBgClass: "bg-sky-50",
+      chipBorderClass: "border-sky-300",
+      chipTextClass: "text-sky-700",
+      badgeClass: "bg-sky-50 border-sky-300 text-sky-900",
+      label: formatWasteTypeLabel(report.waste_type, "Reciclable"),
+    };
+  }
+
+  if (w.includes("organ") || w.includes("biodeg") || w.includes("desecho")) {
+    return {
+      variant: "bin_organic",
+      iconColor: "#16A34A",
+      iconFill: "#DCFCE7",
+      approvedBorderColor: "#16A34A",
+      chipBgClass: "bg-emerald-50",
+      chipBorderClass: "border-emerald-300",
+      chipTextClass: "text-[#16A34A]",
+      badgeClass: "bg-emerald-50 border-emerald-300 text-emerald-900",
+      label: "Orgánico / Desechos",
+    };
+  }
+
+  if (
+    w.includes("ordinar") ||
+    w.includes("no aprovech") ||
+    w.includes("mixto") ||
+    w.includes("comun")
+  ) {
+    return {
+      variant: "bin_ordinary",
+      iconColor: "#1E293B",
+      iconFill: "#E2E8F0",
+      approvedBorderColor: "#1E293B",
+      chipBgClass: "bg-slate-100",
+      chipBorderClass: "border-slate-300",
+      chipTextClass: "text-[#1E293B]",
+      badgeClass: "bg-slate-100 border-slate-300 text-slate-800",
+      label: report.waste_type?.trim() || "Ordinario",
+    };
+  }
+
+  if (
+    w.includes("escombro") ||
+    w.includes("volumin") ||
+    w.includes("espec") ||
+    w.includes("peligr")
+  ) {
+    return {
+      variant: "bin_special",
+      iconColor: "#D97706",
+      iconFill: "#FEF3C7",
+      approvedBorderColor: "#D97706",
+      chipBgClass: "bg-amber-50",
+      chipBorderClass: "border-amber-300",
+      chipTextClass: "text-amber-700",
+      badgeClass: "bg-amber-50 border-amber-300 text-amber-900",
+      label: report.waste_type?.trim() || "Especiales",
+    };
+  }
+
+  // Clean fallback for older trash_can records without waste_type
+  return {
+    variant: "bin_default",
+    iconColor: "#12855F",
+    iconFill: "#ECFDF5",
+    approvedBorderColor: "#12855F",
+    chipBgClass: "bg-emerald-50",
+    chipBorderClass: "border-emerald-200",
+    chipTextClass: "text-[#12855F]",
+    badgeClass: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    label: report.waste_type?.trim() || "Caneca comunitaria",
+  };
 }

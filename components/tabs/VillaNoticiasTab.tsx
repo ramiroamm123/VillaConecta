@@ -9,6 +9,11 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
+import { RejectReasonModal } from "@/components/modals/RejectReasonModal";
+import {
+  sendApprovalInboxMessage,
+  sendRejectionInboxMessage,
+} from "@/lib/inboxMessages";
 import {
   BellSvgIcon,
   CalendarSvgIcon,
@@ -218,6 +223,9 @@ export function VillaNoticiasTab() {
     null
   );
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+  const [rejectingNewsPost, setRejectingNewsPost] = useState<NewsPost | null>(
+    null
+  );
 
   // Submit / Edit form modal state
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -718,12 +726,14 @@ export function VillaNoticiasTab() {
 
   const handleModerate = async (
     postId: string,
-    decision: "approved" | "rejected"
+    decision: "approved" | "rejected",
+    rejectionReason?: string
   ) => {
     if (!isAdmin) return;
     setModeratingId(postId);
 
     try {
+      const targetPost = pendingPosts.find((p) => p.id === postId);
       const updatePayload =
         decision === "approved"
           ? {
@@ -748,16 +758,35 @@ export function VillaNoticiasTab() {
       }
 
       if (decision === "approved") {
-        const approvedPost = pendingPosts.find((p) => p.id === postId);
-        if (approvedPost) {
+        if (targetPost) {
           void notifySubscribersNewEvent({
-            eventId: approvedPost.id,
-            title: approvedPost.title,
-            startsAt: approvedPost.starts_at ?? approvedPost.created_at,
-            location: approvedPost.location ?? null,
+            eventId: targetPost.id,
+            title: targetPost.title,
+            startsAt: targetPost.starts_at ?? targetPost.created_at,
+            location: targetPost.location ?? null,
             isImportant: Boolean(pendingImportantChoices[postId]),
           });
+          await sendApprovalInboxMessage({
+            userId: targetPost.author_id ?? null,
+            itemType: "news_post",
+            itemId: targetPost.id,
+            itemTitle: targetPost.title,
+            itemCategory: `VillaNoticias · ${CATEGORY_LABELS[targetPost.category]}`,
+            message:
+              "Tu publicación fue aprobada y ya es visible para toda la comunidad en VillaNoticias.",
+            pointsAwarded: 0,
+          });
         }
+      } else if (rejectionReason && targetPost) {
+        await sendRejectionInboxMessage({
+          userId: targetPost.author_id ?? null,
+          itemType: "news_post",
+          itemId: targetPost.id,
+          itemTitle: targetPost.title,
+          itemCategory: `VillaNoticias · ${CATEGORY_LABELS[targetPost.category]}`,
+          reason: rejectionReason,
+          rejectedBy: user?.id ?? null,
+        });
       }
 
       showToast(
@@ -765,7 +794,7 @@ export function VillaNoticiasTab() {
           ? pendingImportantChoices[postId]
             ? "Publicación aprobada como Evento Importante (ventana emergente activa)."
             : "Publicación aprobada y visible en VillaNoticias."
-          : "Solicitud rechazada."
+          : "Solicitud rechazada y motivo enviado al buzón del vecino."
       );
       triggerReload();
     } finally {
@@ -1314,7 +1343,7 @@ export function VillaNoticiasTab() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleModerate(post.id, "rejected")}
+                    onClick={() => setRejectingNewsPost(post)}
                     className="rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 py-2.5 text-xs font-extrabold transition cursor-pointer"
                   >
                     ✕ Rechazar
@@ -1931,6 +1960,28 @@ export function VillaNoticiasTab() {
           </div>
         </div>
       )}
+
+      {/* Admin Rejection Reason Modal for pending VillaNoticias */}
+      <RejectReasonModal
+        open={Boolean(rejectingNewsPost)}
+        itemType="news_post"
+        itemTitle={rejectingNewsPost?.title ?? ""}
+        itemCategory={
+          rejectingNewsPost
+            ? `VillaNoticias · ${CATEGORY_LABELS[rejectingNewsPost.category]}`
+            : null
+        }
+        busy={
+          Boolean(rejectingNewsPost) && moderatingId === rejectingNewsPost?.id
+        }
+        onCancel={() => setRejectingNewsPost(null)}
+        onConfirm={async (reason) => {
+          if (!rejectingNewsPost) return;
+          const post = rejectingNewsPost;
+          await handleModerate(post.id, "rejected", reason);
+          setRejectingNewsPost(null);
+        }}
+      />
     </section>
   );
 }

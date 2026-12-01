@@ -1,18 +1,29 @@
 "use client";
 
-import { CommunityChatIcon } from "@/components/icons/VillaIcons";
+import {
+  CommunityChatIcon,
+  ShieldRankSvgIcon,
+} from "@/components/icons/VillaIcons";
 
-export type AppTab = "mapas" | "chat" | "noticias" | "beneficios";
+export type AppTab = "mapas" | "chat" | "noticias" | "beneficios" | "admin";
 
 interface BottomNavProps {
   activeTab: AppTab;
   onChangeTab: (tab: AppTab) => void;
+  isAdmin?: boolean;
+  adminPendingCount?: number;
 }
 
-export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
+export function BottomNav({
+  activeTab,
+  onChangeTab,
+  isAdmin = false,
+  adminPendingCount = 0,
+}: BottomNavProps) {
   const items: {
     id: AppTab;
     label: string;
+    badge?: number;
     icon: (active: boolean) => React.ReactNode;
   }[] = [
     {
@@ -83,6 +94,21 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
         </svg>
       ),
     },
+    ...(isAdmin
+      ? [
+          {
+            id: "admin" as const,
+            label: "Solicitudes",
+            badge: adminPendingCount,
+            icon: (active: boolean) => (
+              <ShieldRankSvgIcon
+                className="w-5 h-5"
+                strokeWidth={active ? 2.2 : 1.9}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -90,7 +116,11 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
       aria-label="Navegación principal"
       className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_14px_rgba(11,28,56,0.06)] safe-bottom"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-1">
+      <div
+        className={`max-w-lg mx-auto grid h-16 px-1 ${
+          isAdmin ? "grid-cols-5" : "grid-cols-4"
+        }`}
+      >
         {items.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -108,7 +138,17 @@ export function BottomNav({ activeTab, onChangeTab }: BottomNavProps) {
               {active && (
                 <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#18A878]" />
               )}
-              <div className="relative">{item.icon(active)}</div>
+              <div className="relative">
+                {item.icon(active)}
+                {typeof item.badge === "number" && item.badge > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-none flex items-center justify-center border-[1.5px] border-white"
+                  >
+                    {item.badge > 99 ? "99+" : item.badge}
+                  </span>
+                )}
+              </div>
               <span className="text-[10px] sm:text-[11px] leading-none tracking-tight truncate max-w-full px-0.5">
                 {item.label}
               </span>

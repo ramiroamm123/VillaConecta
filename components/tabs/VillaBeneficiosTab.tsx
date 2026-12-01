@@ -631,16 +631,18 @@ export function VillaBeneficiosTab() {
             </div>
 
             <p className="text-[10.5px] text-slate-200 leading-snug">
-              Ganas <strong>+50 pts</strong> cada vez que se aprueba un reporte
-              tuyo en <strong>MapasConecta</strong>. Canjéalos en comercios
-              aliados de Villa Carolina.
+              Ganas <strong>+50 pts</strong> por cada reporte aprobado y{" "}
+              <strong>+100 pts</strong> cuando recoges basura o escombros por
+              cuenta propia (&quot;La recogí yo&quot;) y se aprueba como
+              resuelto en <strong>MapasConecta</strong>.
             </p>
           </div>
         ) : (
           <div className="rounded-2xl bg-white/10 border border-white/15 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <p className="text-[11px] text-slate-100 leading-relaxed">
               Inicia sesión para acumular <strong>+50 pts</strong> por reporte
-              aprobado, subir de rol vecinal y canjear cupones locales.
+              aprobado y <strong>+100 pts</strong> por recolección propia
+              aprobada, subir de rol vecinal y canjear cupones locales.
             </p>
             <button
               type="button"
@@ -902,7 +904,7 @@ export function VillaBeneficiosTab() {
               <p className="text-[11px] text-slate-500 max-w-xs mx-auto leading-relaxed">
                 {isAdmin
                   ? 'Usa el botón "+ Nueva Alianza / Bono" para publicar el primer convenio con comercios de Villa Carolina.'
-                  : "Pronto verás descuentos y bonos en comercios locales. Mientras tanto, sigue sumando +50 pts por cada reporte aprobado."}
+                  : "Pronto verás descuentos y bonos en comercios locales. Mientras tanto, sigue sumando +50 pts por cada reporte aprobado y +100 pts por recolección propia resuelta."}
               </p>
             </div>
           )}

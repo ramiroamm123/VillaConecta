@@ -7,6 +7,7 @@ import { BottomNav, type AppTab } from "@/components/BottomNav";
 import { SinSenalModal } from "@/components/modals/SinSenalModal";
 import { CuadranteModal } from "@/components/modals/CuadranteModal";
 import { AuthModal } from "@/components/modals/AuthModal";
+import { InboxModal } from "@/components/modals/InboxModal";
 import { PwaOnboardingModal } from "@/components/modals/PwaOnboardingModal";
 import { ImportantEventModal } from "@/components/modals/ImportantEventModal";
 import { NewEventRealtimeBanner } from "@/components/NewEventRealtimeBanner";
@@ -17,12 +18,23 @@ import {
   markMicroTourSeen,
   type MicroTourStepId,
 } from "@/components/MicroTourPopover";
-import { SignalOffIcon } from "@/components/icons/VillaIcons";
+import {
+  CheckCircleSvgIcon,
+  SignalOffIcon,
+  StarSvgIcon,
+} from "@/components/icons/VillaIcons";
+import { supabase } from "@/lib/supabase";
 import type { MapMode } from "@/lib/mapReports";
+import {
+  fetchUserInboxMessages,
+  normalizeInboxMessage,
+  type UserInboxMessage,
+} from "@/lib/inboxMessages";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
 import { VillaBeneficiosTab } from "@/components/tabs/VillaBeneficiosTab";
+import { AdminPanelTab } from "@/components/tabs/AdminPanelTab";
 import {
   fetchAndCacheOfflineRouteToCC,
   loadLastLocation,
@@ -34,14 +46,25 @@ import {
 
 function VillaConectaShell() {
   const {
+    user,
+    profile,
+    refreshProfile,
     bannedNotice,
     clearBannedNotice,
     passwordChangedToast,
     clearPasswordChangedToast,
   } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const [activeTab, setActiveTab] = useState<AppTab>("mapas");
   const [sinSenalOpen, setSinSenalOpen] = useState(false);
   const [cuadranteOpen, setCuadranteOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxMessages, setInboxMessages] = useState<UserInboxMessage[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [liveApprovalAlert, setLiveApprovalAlert] =
+    useState<UserInboxMessage | null>(null);
+  const [adminPendingCount, setAdminPendingCount] = useState(0);
+  const liveApprovalTimerRef = useRef<number | null>(null);
   const [pwaOnboardingState, setPwaOnboardingState] = useState<{
     open: boolean;
     settled: boolean;
@@ -220,12 +243,146 @@ function VillaConectaShell() {
     };
   }, [isOffline]);
 
+  // Load user's inbox rejection messages & subscribe to Realtime updates
+  const loadInboxMessages = useCallback(async (uid: string) => {
+    setInboxLoading(true);
+    try {
+      const { messages } = await fetchUserInboxMessages(uid);
+      setInboxMessages(messages);
+    } finally {
+      setInboxLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      const clearTimer = window.setTimeout(() => {
+        setInboxMessages([]);
+        setInboxLoading(false);
+      }, 0);
+      return () => window.clearTimeout(clearTimer);
+    }
+
+    const uid = user.id;
+    const initTimer = window.setTimeout(() => {
+      void loadInboxMessages(uid);
+    }, 0);
+
+    const channel = supabase
+      .channel(`villaconecta-inbox-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "user_inbox_messages",
+          filter: `user_id=eq.${uid}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row) return;
+          const incoming = normalizeInboxMessage(row);
+          setInboxMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [incoming, ...prev]
+          );
+
+          if (incoming.notification_type === "approved") {
+            void refreshProfile();
+            setLiveApprovalAlert(incoming);
+            if (liveApprovalTimerRef.current) {
+              window.clearTimeout(liveApprovalTimerRef.current);
+            }
+            liveApprovalTimerRef.current = window.setTimeout(() => {
+              setLiveApprovalAlert(null);
+              liveApprovalTimerRef.current = null;
+            }, 9000);
+          }
+        }
+      )
+      .subscribe();
+
+    const handleLocalRefresh = () => {
+      void loadInboxMessages(uid);
+    };
+    window.addEventListener("villaconecta:inbox-refresh", handleLocalRefresh);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      if (liveApprovalTimerRef.current) {
+        window.clearTimeout(liveApprovalTimerRef.current);
+        liveApprovalTimerRef.current = null;
+      }
+      window.removeEventListener(
+        "villaconecta:inbox-refresh",
+        handleLocalRefresh
+      );
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, loadInboxMessages, refreshProfile]);
+
+  // Keep Admin pending badge updated exclusively for [Admin] users
+  useEffect(() => {
+    if (!isAdmin) {
+      const resetTimer = window.setTimeout(() => {
+        setAdminPendingCount(0);
+      }, 0);
+      return () => window.clearTimeout(resetTimer);
+    }
+
+    let cancelled = false;
+    const fetchPendingCount = async () => {
+      const [reportsRes, newsRes] = await Promise.all([
+        supabase
+          .from("map_reports")
+          .select("*")
+          .in("status", ["pending_review", "approved"]),
+        supabase
+          .from("news_posts")
+          .select("id")
+          .eq("status", "pending"),
+      ]);
+      if (cancelled) return;
+
+      const rows = (reportsRes.data ?? []) as Record<string, unknown>[];
+      const mapPending = rows.filter((r) => r.status === "pending_review").length;
+      const collectionPending = rows.filter(
+        (r) =>
+          r.status === "approved" &&
+          Boolean(r.resolved_image_url) &&
+          r.collection_status !== "rejected"
+      ).length;
+      const newsPending = (newsRes.data ?? []).length;
+      setAdminPendingCount(mapPending + collectionPending + newsPending);
+    };
+
+    const timer = window.setTimeout(() => {
+      void fetchPendingCount();
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isAdmin, activeTab]);
+
+  const effectiveTab: AppTab =
+    activeTab === "admin" && !isAdmin ? "mapas" : activeTab;
+
+  const unreadInboxCount = inboxMessages.filter((m) => !m.is_read).length;
+
   return (
     <div className="min-h-dvh flex flex-col bg-[#f4f7f9] text-[#0b1c38]">
       <TopBar
         isOffline={isOffline}
+        unreadInboxCount={user ? unreadInboxCount : 0}
         onOpenSinSenal={() => setSinSenalOpen(true)}
         onOpenCuadrante={() => setCuadranteOpen(true)}
+        onOpenInbox={() => {
+          setInboxOpen(true);
+          if (user?.id) {
+            void loadInboxMessages(user.id);
+          }
+        }}
         onOpenMicroTour={openMicroTourFromStart}
       />
 
@@ -234,6 +391,55 @@ function VillaConectaShell() {
         <NewEventRealtimeBanner
           onGoToNoticias={() => setActiveTab("noticias")}
         />
+
+        {/* Live approval banner when user's report/collection gets approved while app is open */}
+        {liveApprovalAlert && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-3 rounded-2xl bg-emerald-50 border border-emerald-300 px-3.5 py-3 shadow-md flex items-start justify-between gap-2.5"
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <CheckCircleSvgIcon className="w-4 h-4 text-[#12855F] shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-extrabold text-[#0B1C38]">
+                    ¡Solicitud aprobada!
+                  </span>
+                  {liveApprovalAlert.points_awarded > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#18A878] text-white px-2 py-0.5 text-[10px] font-black">
+                      <StarSvgIcon className="w-2.5 h-2.5 shrink-0" />
+                      <span>+{liveApprovalAlert.points_awarded} pts</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-emerald-950 truncate">
+                  {liveApprovalAlert.item_title}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setLiveApprovalAlert(null);
+                  setInboxOpen(true);
+                }}
+                className="rounded-full bg-[#0B1C38] hover:bg-[#142e59] text-white px-2.5 py-1 text-[10px] font-extrabold cursor-pointer"
+              >
+                Ver buzón
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveApprovalAlert(null)}
+                aria-label="Cerrar aviso de aprobación"
+                className="w-6 h-6 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Password updated confirmation toast/banner */}
         {passwordChangedToast && (
@@ -303,7 +509,7 @@ function VillaConectaShell() {
           </div>
         )}
 
-        {activeTab === "mapas" && (
+        {effectiveTab === "mapas" && (
           <MapasConectaTab
             microTourStep={microTourOpen ? microTourStep : null}
             onMicroTourStepChange={handleMicroTourStepChange}
@@ -311,9 +517,12 @@ function VillaConectaShell() {
             onMapModeChange={setActiveMapMode}
           />
         )}
-        {activeTab === "chat" && <VeciConectaTab />}
-        {activeTab === "noticias" && <VillaNoticiasTab />}
-        {activeTab === "beneficios" && <VillaBeneficiosTab />}
+        {effectiveTab === "chat" && <VeciConectaTab />}
+        {effectiveTab === "noticias" && <VillaNoticiasTab />}
+        {effectiveTab === "beneficios" && <VillaBeneficiosTab />}
+        {effectiveTab === "admin" && isAdmin && (
+          <AdminPanelTab onPendingCountChange={setAdminPendingCount} />
+        )}
       </main>
 
       <MicroTourPopover
@@ -324,7 +533,20 @@ function VillaConectaShell() {
         onClose={handleMicroTourClose}
       />
 
-      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      <BottomNav
+        activeTab={effectiveTab}
+        onChangeTab={setActiveTab}
+        isAdmin={isAdmin}
+        adminPendingCount={adminPendingCount}
+      />
+
+      <InboxModal
+        open={inboxOpen}
+        messages={inboxMessages}
+        loading={inboxLoading}
+        onClose={() => setInboxOpen(false)}
+        onMessagesChange={setInboxMessages}
+      />
 
       <SinSenalModal
         open={sinSenalOpen}

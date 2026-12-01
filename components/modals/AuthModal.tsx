@@ -781,7 +781,8 @@ export function AuthModal() {
                           />
                           <span>{neighborRank.nextRankLabel}</span>
                         </strong>
-                        . Ganas +50 pts por cada reporte aprobado.
+                        . Ganas +50 pts por cada reporte aprobado y +100 pts por
+                        recolección propia resuelta.
                       </>
                     ) : (
                       <>
