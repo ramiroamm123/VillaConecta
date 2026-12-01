@@ -1,29 +1,29 @@
 /**
- * Expanded street-traced perimeter for Barrio Villa Carolina (Riomar, Barranquilla, Colombia).
- * Generously covers the full residential footprint of Villa Carolina and its border parks/complexes:
- * - South / Southeast: Parque del Tivoly & Conjunto Residencial Parques del Tivoly (Cra. 70 / Cl. 91),
- *   extending to Carrera 65 and the Andalucía / La Floresta limits
- * - North / Northwest: Parque Karla González (Cl. 94 # 72) and the surrounding Calle 94 / Carrera 72
- *   residential corridor (up to -74.8226 / 11.0270)
- * - Core interior: Parque Boulevard Villa Carolina, Boulevard de Villa Carolina, C.C. Villa Carolina
- *   and CAI Villa Carolina
+ * Expanded street-traced perimeter for Sector Villa Carolina (Riomar, Barranquilla, Colombia).
+ * Preserves the original eastern/right contour while generously enclosing:
+ * - Villa Carolina core: Parque Boulevard Villa Carolina, Boulevard de Villa Carolina,
+ *   C.C. Villa Carolina and CAI Villa Carolina
+ * - North / Northwest: Parque Karla González (Cl. 94 # 72) and the Calle 94 / Carrera 72 corridor
+ * - Northeast / East: La Floresta (Carrera 75A / Calle 88 / Calle 87) keeping the eastern contour intact
+ * - South / Southeast: El Limoncito (Calle 86 / Calle 87 / Carrera 70) and Parque del Tivoly
+ *   (Cra. 70 / Cl. 91) down to Carrera 65
  */
 export const VILLA_CAROLINA_POLYGON: [number, number][] = [
-  [11.0162, -74.8215], // Suroeste: Carrera 65 con Calle 94 (borde Andalucía / conjuntos occidentales)
+  [11.0152, -74.8215], // Suroeste: Carrera 65 con Calle 94 (borde Andalucía / conjuntos occidentales)
   [11.0225, -74.8226], // Oeste: Corredor occidental Calle 94 / Carrera 72
   [11.0268, -74.8212], // Noroeste: Envolviendo Parque Karla González (Cl. 94 # 72) y tramo Cra. 72
-  [11.027, -74.8128], // Norte: Eje Calle 92 / Carrera 75A
-  [11.0256, -74.808], // Noreste: Carrera 75B / límite con La Floresta
-  [11.0215, -74.8075], // Este: Borde oriental hacia La Floresta / Carrera 75B
-  [11.0178, -74.8092], // Sureste: Transición Calle 86-87 hacia Andalucía / Carrera 75
-  [11.0155, -74.8138], // Sur: Eje Carrera 65 / límite con Andalucía y zona Parque del Tivoly
+  [11.0278, -74.8132], // Norte: Eje Calle 92 / Carrera 75A (Villa Carolina / La Floresta)
+  [11.0256, -74.8076], // Noreste: Contorno oriental conservado (La Floresta / Calle 87-88)
+  [11.0215, -74.8075], // Este: Contorno oriental conservado (La Floresta / Carrera 75B)
+  [11.016, -74.808], // Sureste: Expandido hacia El Limoncito (Calle 86 / Calle 87 / Carrera 70)
+  [11.0148, -74.8138], // Sur: Eje Carrera 65 / El Limoncito y zona Parque del Tivoly
 ];
 
 /** Synchronized bounding box derived directly from VILLA_CAROLINA_POLYGON for Overpass queries */
 export const VILLA_CAROLINA_BBOX = {
-  south: 11.0152,
+  south: 11.0145,
   west: -74.823,
-  north: 11.0273,
+  north: 11.0281,
   east: -74.8072,
 } as const;
 
@@ -36,12 +36,12 @@ export const WORLD_MASK_RING: [number, number][] = [
 ];
 
 /** Label anchor along the northern perimeter of Villa Carolina */
-export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.0269, -74.8152];
+export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.0277, -74.8152];
 
-/** Comfortable panning limits (~600 m margin around the expanded Villa Carolina perimeter) */
+/** Comfortable panning limits (~600 m margin around the expanded perimeter) */
 export const VILLA_CAROLINA_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [11.01, -74.829],
-  [11.0325, -74.8015],
+  [11.0095, -74.829],
+  [11.033, -74.8015],
 ];
 
 /**
