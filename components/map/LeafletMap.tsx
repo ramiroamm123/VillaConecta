@@ -209,8 +209,8 @@ export default function LeafletMap({
 
     const map = L.map(container, {
       center: VILLA_CAROLINA_CENTER,
-      zoom: 16,
-      minZoom: 15,
+      zoom: 15,
+      minZoom: 14,
       maxZoom: 19,
       maxBounds: L.latLngBounds(
         VILLA_CAROLINA_MAX_BOUNDS[0],
@@ -262,8 +262,8 @@ export default function LeafletMap({
     const polygonBounds = boundaryPolygon.getBounds();
     neighborhoodBoundsRef.current = polygonBounds;
 
-    // Fit initial view cleanly to Villa Carolina with light padding
-    map.fitBounds(polygonBounds, { padding: [22, 22], maxZoom: 17 });
+    // Fit initial view cleanly to the expanded Villa Carolina perimeter
+    map.fitBounds(polygonBounds, { padding: [26, 26], maxZoom: 16 });
 
     pinsLayerRef.current = L.layerGroup().addTo(map);
     osmBinsLayerRef.current = L.layerGroup().addTo(map);
@@ -331,12 +331,12 @@ export default function LeafletMap({
     if (!mapRef.current || centerNeighborhoodNonce === 0) return;
     if (neighborhoodBoundsRef.current) {
       mapRef.current.flyToBounds(neighborhoodBoundsRef.current, {
-        padding: [22, 22],
-        maxZoom: 17,
+        padding: [26, 26],
+        maxZoom: 16,
         duration: 0.55,
       });
     } else {
-      mapRef.current.flyTo(VILLA_CAROLINA_CENTER, 16, { duration: 0.55 });
+      mapRef.current.flyTo(VILLA_CAROLINA_CENTER, 15, { duration: 0.55 });
     }
   }, [centerNeighborhoodNonce]);
 

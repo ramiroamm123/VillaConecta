@@ -1,29 +1,28 @@
 /**
- * Street-traced perimeter for Barrio Villa Carolina (Barranquilla, Colombia)
- * Following real OpenStreetMap intersections:
- * - West/SW: Carrera 65 (from Calle 94 [11.01872, -74.81790] to Calle 87 [11.01774, -74.81340])
- * - South/SE: Calle 87 (from Carrera 65 up to Carrera 75 [11.02163, -74.81162] / 75A / 75B)
- * - NW: Calle 94 (passing C.C. Villa Carolina [11.02117, -74.81677] up to northern bend [11.02458, -74.81574])
- * - North/NE: Calle 92 & Carrera 75A extended slightly NE to Calle 91 / 91B / Carrera 75B
- *   so Cl. 91 #75b-27 ([11.02377, -74.81084]) sits comfortably inside the interior.
+ * Expanded street-traced perimeter for Barrio Villa Carolina (Riomar, Barranquilla, Colombia).
+ * Generously covers the full residential footprint of Villa Carolina and its border complexes:
+ * - South / Southwest: Carrera 65 axis & Andalucía border (covering Parques del Tivoly on Cra. 70 #91-35)
+ * - West / Northwest: Calle 94 corridor (passing C.C. Villa Carolina and western residential complexes)
+ * - North / Northeast: Calle 92, Carrera 75A & Carrera 75B toward La Floresta
+ * - East / Southeast: La Floresta / Carrera 75B eastern edge down through Calle 86-87 toward Andalucía
  */
 export const VILLA_CAROLINA_POLYGON: [number, number][] = [
-  [11.01855, -74.81825], // Suroeste: Carrera 65 con Calle 94
-  [11.02135, -74.81735], // Noroeste-Oeste: Calle 94 (altura C.C. Villa Carolina)
-  [11.02485, -74.81605], // Noroeste: Extremo norte / rotonda de Calle 94
-  [11.02505, -74.81285], // Norte: Calle 92 con Carrera 75A
-  [11.02475, -74.80985], // Noreste: Sector Cl. 91 / Cl. 91B / Cra. 75B (cubre Cl. 91 #75b-27)
-  [11.02255, -74.80995], // Este: Borde este por Cra. 75B hacia Calle 87
-  [11.02145, -74.81155], // Sureste-Este: Calle 87 con Carrera 75
-  [11.01745, -74.8133], // Sureste: Calle 87 con Carrera 65
+  [11.0165, -74.8198], // Suroeste: Carrera 65 con Calle 94 (borde Andalucía / conjuntos occidentales)
+  [11.0215, -74.8191], // Oeste: Eje Calle 94 (altura C.C. Villa Carolina y sector Cra. 70 / Parques del Tivoly)
+  [11.0259, -74.8172], // Noroeste: Extremo norte de Calle 94
+  [11.0262, -74.8128], // Norte: Calle 92 con Carrera 75A
+  [11.0255, -74.8084], // Noreste: Carrera 75B / límite con La Floresta
+  [11.0216, -74.8079], // Este: Borde oriental hacia La Floresta / Carrera 75B
+  [11.0182, -74.8096], // Sureste: Transición Calle 86-87 hacia Andalucía / Carrera 75
+  [11.0159, -74.8136], // Sur: Eje Carrera 65 / límite con Andalucía
 ];
 
 /** Synchronized bounding box derived directly from VILLA_CAROLINA_POLYGON for Overpass queries */
 export const VILLA_CAROLINA_BBOX = {
-  south: 11.017,
-  west: -74.819,
-  north: 11.0255,
-  east: -74.8092,
+  south: 11.0155,
+  west: -74.8202,
+  north: 11.0266,
+  east: -74.8075,
 } as const;
 
 /** Outer ring used with VILLA_CAROLINA_POLYGON as a hole for a subtle exterior mask */
@@ -35,12 +34,12 @@ export const WORLD_MASK_RING: [number, number][] = [
 ];
 
 /** Label anchor along the northern perimeter of Villa Carolina */
-export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.0251, -74.8138];
+export const VILLA_CAROLINA_LABEL_POS: [number, number] = [11.0262, -74.8138];
 
-/** Comfortable panning limits (~450 m margin around the real Villa Carolina perimeter) */
+/** Comfortable panning limits (~550 m margin around the expanded Villa Carolina perimeter) */
 export const VILLA_CAROLINA_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [11.0125, -74.824],
-  [11.0295, -74.8045],
+  [11.0105, -74.826],
+  [11.0315, -74.802],
 ];
 
 /**
