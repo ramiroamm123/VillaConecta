@@ -11,6 +11,7 @@ import {
 import type { LatLngPoint } from "@/lib/routing";
 import { saveLastLocation } from "@/lib/lastLocation";
 import { isPointInsideVillaCarolina } from "@/lib/villaCarolinaBounds";
+import { ImagePickerField } from "@/components/ImagePickerField";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -107,26 +108,6 @@ export function MapReportModal({
     );
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0] ?? null;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-
-    if (!selected) {
-      setFile(null);
-      setPreviewUrl("");
-      return;
-    }
-    if (selected.size > 5 * 1024 * 1024) {
-      setErrorMsg("La fotografía no debe superar 5 MB.");
-      setFile(null);
-      setPreviewUrl("");
-      return;
-    }
-    setErrorMsg(null);
-    setFile(selected);
-    setPreviewUrl(URL.createObjectURL(selected));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -160,7 +141,11 @@ export function MapReportModal({
 
       const { error: uploadErr } = await supabase.storage
         .from(STORAGE_BUCKET)
-        .upload(filePath, file, { cacheControl: "3600", upsert: false });
+        .upload(filePath, file, {
+          cacheControl: "3600",
+          contentType: file.type || "image/jpeg",
+          upsert: false,
+        });
 
       if (uploadErr) {
         setErrorMsg(
@@ -365,31 +350,18 @@ export function MapReportModal({
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="report-photo"
-              className="block text-xs font-bold text-[#0B1C38] mb-1"
-            >
-              Fotografía de evidencia * (máx. 5 MB)
-            </label>
-            <input
-              id="report-photo"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              required
-              onChange={handleFileChange}
-              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#0B1C38] hover:file:bg-slate-200 cursor-pointer"
-            />
-            {previewUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl}
-                alt="Vista previa de evidencia"
-                className="mt-2 w-full h-36 object-cover rounded-2xl border border-slate-200"
-              />
-            )}
-          </div>
+          <ImagePickerField
+            label="Fotografía de evidencia"
+            required
+            file={file}
+            previewUrl={previewUrl}
+            disabled={submitting}
+            onChange={(nextFile, nextPreview) => {
+              setFile(nextFile);
+              setPreviewUrl(nextPreview);
+            }}
+            onError={setErrorMsg}
+          />
 
           {isAdmin && (
             <label className="flex items-center gap-2 rounded-xl bg-[#0B1C38]/5 border border-[#0B1C38]/15 px-3 py-2.5 text-xs font-semibold text-[#0B1C38] cursor-pointer">

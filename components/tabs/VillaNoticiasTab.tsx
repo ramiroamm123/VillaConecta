@@ -7,6 +7,7 @@ import {
   type NewsPost,
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { ImagePickerField } from "@/components/ImagePickerField";
 
 type FilterCategory = "todas" | NewsCategory;
 type NewsSubView = "approved" | "pending" | "mine";
@@ -407,27 +408,6 @@ export function VillaNoticiasTab() {
     setShowSubmitModal(true);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] ?? null;
-    if (formPreviewUrl) {
-      URL.revokeObjectURL(formPreviewUrl);
-    }
-    if (!file) {
-      setFormFile(null);
-      setFormPreviewUrl("");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setFormError("La imagen no debe superar 5 MB.");
-      setFormFile(null);
-      setFormPreviewUrl("");
-      return;
-    }
-    setFormError(null);
-    setFormFile(file);
-    setFormPreviewUrl(URL.createObjectURL(file));
-  };
-
   const handleSubmitNews = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -479,6 +459,7 @@ export function VillaNoticiasTab() {
           .from(STORAGE_BUCKET)
           .upload(filePath, formFile, {
             cacheControl: "3600",
+            contentType: formFile.type || "image/jpeg",
             upsert: false,
           });
 
@@ -1423,29 +1404,17 @@ export function VillaNoticiasTab() {
                 ))}
               </div>
 
-              <div>
-                <label
-                  htmlFor="news-image"
-                  className="block text-xs font-bold text-[#0B1C38] mb-1"
-                >
-                  Imagen referente (opcional, máx. 5 MB)
-                </label>
-                <input
-                  id="news-image"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#0B1C38] hover:file:bg-slate-200 cursor-pointer"
-                />
-                {formPreviewUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={formPreviewUrl}
-                    alt="Vista previa de imagen"
-                    className="mt-2 w-full h-36 object-cover rounded-2xl border border-slate-200"
-                  />
-                )}
-              </div>
+              <ImagePickerField
+                label="Imagen referente (opcional)"
+                file={formFile}
+                previewUrl={formPreviewUrl}
+                disabled={submitting}
+                onChange={(nextFile, nextPreview) => {
+                  setFormFile(nextFile);
+                  setFormPreviewUrl(nextPreview);
+                }}
+                onError={setFormError}
+              />
 
               {/* Admin-only publish controls */}
               {isAdmin && (

@@ -7,6 +7,7 @@ import {
   CONFIRMATIONS_TO_RESOLVE,
   type MapReport,
 } from "@/lib/mapReports";
+import { ImagePickerField } from "@/components/ImagePickerField";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -40,25 +41,6 @@ export function ResolveReportModal({
   const isLighting = report.report_type === "light_outage";
   const actionLabel = isLighting ? "Ya lo arreglaron" : "Recogido";
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0] ?? null;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    if (!selected) {
-      setFile(null);
-      setPreviewUrl("");
-      return;
-    }
-    if (selected.size > 5 * 1024 * 1024) {
-      setErrorMsg("La foto de evidencia no debe superar 5 MB.");
-      setFile(null);
-      setPreviewUrl("");
-      return;
-    }
-    setErrorMsg(null);
-    setFile(selected);
-    setPreviewUrl(URL.createObjectURL(selected));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -82,7 +64,11 @@ export function ResolveReportModal({
 
       const { error: uploadErr } = await supabase.storage
         .from(STORAGE_BUCKET)
-        .upload(filePath, file, { cacheControl: "3600", upsert: false });
+        .upload(filePath, file, {
+          cacheControl: "3600",
+          contentType: file.type || "image/jpeg",
+          upsert: false,
+        });
 
       if (uploadErr) {
         setErrorMsg(`Error al subir foto a ${STORAGE_BUCKET}: ${uploadErr.message}`);
@@ -200,31 +186,18 @@ export function ResolveReportModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label
-              htmlFor="resolve-photo"
-              className="block text-xs font-bold text-[#0B1C38] mb-1"
-            >
-              Foto de evidencia actual * (máx. 5 MB)
-            </label>
-            <input
-              id="resolve-photo"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              required
-              onChange={handleFileChange}
-              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#0B1C38] hover:file:bg-slate-200 cursor-pointer"
-            />
-            {previewUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl}
-                alt="Evidencia de solución"
-                className="mt-2 w-full h-36 object-cover rounded-2xl border border-slate-200"
-              />
-            )}
-          </div>
+          <ImagePickerField
+            label="Foto de evidencia actual"
+            required
+            file={file}
+            previewUrl={previewUrl}
+            disabled={submitting}
+            onChange={(nextFile, nextPreview) => {
+              setFile(nextFile);
+              setPreviewUrl(nextPreview);
+            }}
+            onError={setErrorMsg}
+          />
 
           <div className="flex gap-2">
             <button

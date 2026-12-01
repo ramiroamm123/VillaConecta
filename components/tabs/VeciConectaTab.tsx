@@ -10,6 +10,7 @@ import {
   type ChatMessage,
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { compressImage, formatFileSize } from "@/lib/imageCompression";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -130,6 +131,7 @@ export function VeciConectaTab() {
   const [draftText, setDraftText] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState("");
+  const [compressingImage, setCompressingImage] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -143,7 +145,8 @@ export function VeciConectaTab() {
   // Lightbox image preview
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const authorsMapRef = useRef(authorsMap);
   useEffect(() => {
@@ -335,30 +338,49 @@ export function VeciConectaTab() {
     setSendError(null);
   };
 
-  const handlePickImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const clearFileInputs = () => {
+    if (cameraInputRef.current) cameraInputRef.current.value = "";
+    if (galleryInputRef.current) galleryInputRef.current.value = "";
+  };
+
+  const handlePickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] ?? null;
-    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
-    if (!selected) {
-      setImageFile(null);
-      setImagePreviewUrl("");
+    clearFileInputs();
+    if (!selected) return;
+
+    const isImage = selected.type
+      ? selected.type.startsWith("image/")
+      : /\.(jpe?g|png|webp|gif|heic|heif|bmp|avif)$/i.test(selected.name);
+
+    if (!isImage) {
+      setSendError("Selecciona un archivo de imagen válido.");
       return;
     }
-    if (selected.size > 5 * 1024 * 1024) {
-      setSendError("La imagen no debe superar 5 MB.");
-      setImageFile(null);
-      setImagePreviewUrl("");
+
+    if (selected.size > 25 * 1024 * 1024) {
+      setSendError("La imagen seleccionada supera 25 MB.");
       return;
     }
+
     setSendError(null);
-    setImageFile(selected);
-    setImagePreviewUrl(URL.createObjectURL(selected));
+    setCompressingImage(true);
+    try {
+      const compressed = await compressImage(selected, 1280, 0.78);
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+      setImageFile(compressed);
+      setImagePreviewUrl(URL.createObjectURL(compressed));
+    } catch {
+      setSendError("No se pudo procesar la imagen. Intenta con otra foto.");
+    } finally {
+      setCompressingImage(false);
+    }
   };
 
   const clearAttachedImage = () => {
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
     setImageFile(null);
     setImagePreviewUrl("");
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    clearFileInputs();
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -383,7 +405,11 @@ export function VeciConectaTab() {
 
         const { error: uploadErr } = await supabase.storage
           .from(STORAGE_BUCKET)
-          .upload(filePath, imageFile, { cacheControl: "3600", upsert: false });
+          .upload(filePath, imageFile, {
+            cacheControl: "3600",
+            contentType: imageFile.type || "image/jpeg",
+            upsert: false,
+          });
 
         if (uploadErr) {
           setSendError(
@@ -882,45 +908,67 @@ export function VeciConectaTab() {
                 </div>
               )}
 
-              {imagePreviewUrl && (
-                <div className="relative inline-block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imagePreviewUrl}
-                    alt="Imagen por enviar"
-                    className="h-20 w-20 object-cover rounded-xl border border-slate-200"
-                  />
+              {compressingImage && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-[#18A878] border-t-transparent animate-spin shrink-0" />
+                  <span>Optimizando imagen...</span>
+                </div>
+              )}
+
+              {imagePreviewUrl && !compressingImage && (
+                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 border border-slate-200 p-2">
+                  <div className="relative shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imagePreviewUrl}
+                      alt="Imagen por enviar"
+                      className="h-16 w-16 object-cover rounded-xl border border-slate-200"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-[11px] font-bold text-[#0B1C38] truncate">
+                      Imagen lista para enviar
+                    </div>
+                    {imageFile && (
+                      <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 text-[#12855F] px-2 py-0.5 text-[10px] font-bold">
+                        ✓ {formatFileSize(imageFile.size)}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={clearAttachedImage}
+                    disabled={sending}
                     aria-label="Quitar imagen"
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs cursor-pointer"
+                    className="rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2.5 py-1.5 text-[11px] font-extrabold shrink-0 transition cursor-pointer disabled:opacity-50"
                   >
-                    ✕
+                    ✕ Quitar
                   </button>
                 </div>
               )}
 
-              <div className="flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePickImage}
-                  className="hidden"
-                  id="veci-chat-image"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={sending}
-                  aria-label="Adjuntar imagen"
-                  title="Adjuntar imagen (máx. 5 MB)"
-                  className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-base flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-50"
-                >
-                  🖼️
-                </button>
+              {/* Hidden file inputs: camera vs gallery */}
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => void handlePickImage(e)}
+                className="hidden"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePickImage(e)}
+                className="hidden"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
 
+              <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={draftText}
@@ -933,10 +981,36 @@ export function VeciConectaTab() {
 
                 <button
                   type="submit"
-                  disabled={sending || (!draftText.trim() && !imageFile)}
+                  disabled={
+                    sending ||
+                    compressingImage ||
+                    (!draftText.trim() && !imageFile)
+                  }
                   className="rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:bg-slate-200 disabled:text-slate-400 text-white px-3.5 py-2.5 text-xs font-extrabold transition shrink-0 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {sending ? "..." : "Enviar"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={sending || compressingImage}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B1C38]/6 hover:bg-[#0B1C38]/12 border border-[#0B1C38]/15 text-[#0B1C38] py-2 px-3 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  <span aria-hidden="true">📷</span>
+                  <span>{imageFile ? "Tomar otra" : "Tomar foto"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  disabled={sending || compressingImage}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#0B1C38] py-2 px-3 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  <span aria-hidden="true">🖼️</span>
+                  <span>{imageFile ? "Cambiar imagen" : "Subir imagen"}</span>
                 </button>
               </div>
             </form>
