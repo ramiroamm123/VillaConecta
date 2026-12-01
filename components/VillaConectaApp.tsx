@@ -7,6 +7,7 @@ import { BottomNav, type AppTab } from "@/components/BottomNav";
 import { SinSenalModal } from "@/components/modals/SinSenalModal";
 import { CuadranteModal } from "@/components/modals/CuadranteModal";
 import { AuthModal } from "@/components/modals/AuthModal";
+import { PwaOnboardingModal } from "@/components/modals/PwaOnboardingModal";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -241,6 +242,7 @@ function VillaConectaShell() {
       />
 
       <AuthModal />
+      <PwaOnboardingModal />
     </div>
   );
 }
