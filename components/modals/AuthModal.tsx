@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { isProfileMuted, supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
-import { getNeighborRank } from "@/lib/gamification";
+import { resolveNeighborRank } from "@/lib/gamification";
 
 type AuthMode =
   | "login"
@@ -504,7 +504,10 @@ export function AuthModal() {
     (user?.user_metadata?.full_name as string | undefined) ||
     "Vecino de Villa Carolina";
   const userPoints = Math.max(0, Number(profile?.points ?? 0) || 0);
-  const neighborRank = getNeighborRank(userPoints);
+  const neighborRank = resolveNeighborRank(
+    userPoints,
+    profile?.neighborhood_role
+  );
 
   const headerTitle = passwordUpdatedCard
     ? "Contraseña actualizada"

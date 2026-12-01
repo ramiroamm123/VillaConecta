@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { getNeighborRank } from "@/lib/gamification";
 
 export type MapMode = "alumbrado" | "residuos";
 export type MapReportType = "light_outage" | "trash_can" | "debris_trash";
@@ -373,10 +374,24 @@ export async function awardReportPointsIfNeeded(
     if (!prof) return false;
 
     const nextPoints = (Number(prof.points ?? 0) || 0) + 50;
-    const { error: profErr } = await supabase
+    const nextRole = getNeighborRank(nextPoints).label;
+
+    let { error: profErr } = await supabase
       .from("profiles")
-      .update({ points: nextPoints })
+      .update({ points: nextPoints, neighborhood_role: nextRole })
       .eq("id", authorId);
+
+    // Fallback if `neighborhood_role` column hasn't been added yet
+    if (
+      profErr &&
+      profErr.message.toLowerCase().includes("neighborhood_role")
+    ) {
+      const retry = await supabase
+        .from("profiles")
+        .update({ points: nextPoints })
+        .eq("id", authorId);
+      profErr = retry.error;
+    }
 
     if (profErr) return false;
 

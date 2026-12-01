@@ -11,7 +11,7 @@ import {
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
-import { getNeighborRank } from "@/lib/gamification";
+import { resolveNeighborRank } from "@/lib/gamification";
 
 const STORAGE_BUCKET = "villaconecta-media";
 
@@ -175,19 +175,23 @@ export function VeciConectaTab() {
     };
   }, [user?.id, refreshProfile]);
 
-  const fetchMissingAuthor = useCallback(async (authorId: string) => {
-    if (!authorId || authorsMapRef.current[authorId]) return;
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", authorId)
-      .maybeSingle();
+  const fetchMissingAuthor = useCallback(
+    async (authorId: string, forceRefresh = false) => {
+      if (!authorId) return;
+      if (!forceRefresh && authorsMapRef.current[authorId]) return;
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", authorId)
+        .maybeSingle();
 
-    if (data) {
-      const prof = data as ChatAuthorProfile;
-      setAuthorsMap((prev) => ({ ...prev, [prof.id]: prof }));
-    }
-  }, []);
+      if (data) {
+        const prof = data as ChatAuthorProfile;
+        setAuthorsMap((prev) => ({ ...prev, [prof.id]: prof }));
+      }
+    },
+    []
+  );
 
   const triggerReload = useCallback(() => {
     setLoadingMessages(true);
@@ -274,7 +278,30 @@ export function VeciConectaTab() {
           setMessages((prev) =>
             prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
           );
-          void fetchMissingAuthor(incoming.author_id);
+          // Refresh author's latest points & neighborhood_role so badge shows instantly
+          void fetchMissingAuthor(incoming.author_id, true);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "profiles",
+        },
+        (payload) => {
+          const updated = payload.new as ChatAuthorProfile | undefined;
+          if (!updated?.id) return;
+          setAuthorsMap((prev) => {
+            if (!prev[updated.id]) return prev;
+            return {
+              ...prev,
+              [updated.id]: {
+                ...prev[updated.id],
+                ...updated,
+              },
+            };
+          });
         }
       )
       .on(
@@ -459,6 +486,7 @@ export function VeciConectaTab() {
               full_name: profile.full_name,
               role: profile.role,
               points: profile.points ?? 0,
+              neighborhood_role: profile.neighborhood_role ?? null,
               is_banned: profile.is_banned,
               muted_until: profile.muted_until,
             },
@@ -782,7 +810,13 @@ export function VeciConectaTab() {
                 author?.role === "admin" || (isOwn && isAdmin);
               const authorPoints =
                 author?.points ?? (isOwn ? profile?.points ?? 0 : 0);
-              const authorRank = getNeighborRank(authorPoints);
+              const authorStoredRole =
+                author?.neighborhood_role ??
+                (isOwn ? profile?.neighborhood_role ?? null : null);
+              const authorRank = resolveNeighborRank(
+                authorPoints,
+                authorStoredRole
+              );
 
               return (
                 <div

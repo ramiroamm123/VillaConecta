@@ -36,6 +36,7 @@ export interface Profile {
   full_name: string | null;
   role: UserRole;
   points?: number;
+  neighborhood_role?: string | null;
   is_banned: boolean;
   is_muted?: boolean;
   muted_until?: string | null;
@@ -82,6 +83,7 @@ export interface ChatAuthorProfile {
   full_name: string | null;
   role: UserRole;
   points?: number;
+  neighborhood_role?: string | null;
   is_banned?: boolean;
   muted_until?: string | null;
 }

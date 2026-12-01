@@ -7,7 +7,7 @@ import { ImagePickerField } from "@/components/ImagePickerField";
 import {
   REWARD_ICON_OPTIONS,
   generateCouponCode,
-  getNeighborRank,
+  resolveNeighborRank,
   type RewardItem,
   type RewardRedemption,
 } from "@/lib/gamification";
@@ -77,7 +77,7 @@ export function VillaBeneficiosTab() {
   const { user, profile, openAuthModal, refreshProfile } = useAuth();
   const isAdmin = profile?.role === "admin";
   const userPoints = Math.max(0, Number(profile?.points ?? 0) || 0);
-  const rank = getNeighborRank(userPoints);
+  const rank = resolveNeighborRank(userPoints, profile?.neighborhood_role);
   const displayName =
     profile?.full_name ||
     (user?.user_metadata?.full_name as string | undefined) ||
