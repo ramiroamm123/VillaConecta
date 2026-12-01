@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthProvider, useAuth } from "@/components/AuthProvider";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav, type AppTab } from "@/components/BottomNav";
@@ -10,6 +10,10 @@ import { AuthModal } from "@/components/modals/AuthModal";
 import { PwaOnboardingModal } from "@/components/modals/PwaOnboardingModal";
 import { ImportantEventModal } from "@/components/modals/ImportantEventModal";
 import { NewEventRealtimeBanner } from "@/components/NewEventRealtimeBanner";
+import {
+  MicroTourPopover,
+  hasSeenMicroTour,
+} from "@/components/MicroTourPopover";
 import { MapasConectaTab } from "@/components/tabs/MapasConectaTab";
 import { VeciConectaTab } from "@/components/tabs/VeciConectaTab";
 import { VillaNoticiasTab } from "@/components/tabs/VillaNoticiasTab";
@@ -37,6 +41,20 @@ function VillaConectaShell() {
     open: boolean;
     settled: boolean;
   }>({ open: false, settled: false });
+  const [microTourOpen, setMicroTourOpen] = useState(false);
+  const wasOnboardingOpenRef = useRef(false);
+
+  const handlePwaOnboardingChange = useCallback(
+    (next: { open: boolean; settled: boolean }) => {
+      setPwaOnboardingState(next);
+      // Show micro-tour automatically once right after closing the initial introduction
+      if (wasOnboardingOpenRef.current && !next.open && !hasSeenMicroTour()) {
+        setMicroTourOpen(true);
+      }
+      wasOnboardingOpenRef.current = next.open;
+    },
+    []
+  );
   const [isOffline, setIsOffline] = useState(false);
   const [lastLocation, setLastLocation] = useState<SavedLastLocation | null>(
     null
@@ -185,6 +203,7 @@ function VillaConectaShell() {
         isOffline={isOffline}
         onOpenSinSenal={() => setSinSenalOpen(true)}
         onOpenCuadrante={() => setCuadranteOpen(true)}
+        onOpenMicroTour={() => setMicroTourOpen(true)}
       />
 
       <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-20 pb-24">
@@ -264,6 +283,12 @@ function VillaConectaShell() {
         {activeTab === "beneficios" && <VillaBeneficiosTab />}
       </main>
 
+      <MicroTourPopover
+        open={microTourOpen}
+        onClose={() => setMicroTourOpen(false)}
+        onChangeTab={setActiveTab}
+      />
+
       <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
 
       <SinSenalModal
@@ -283,9 +308,13 @@ function VillaConectaShell() {
       />
 
       <AuthModal />
-      <PwaOnboardingModal onVisibilityChange={setPwaOnboardingState} />
+      <PwaOnboardingModal onVisibilityChange={handlePwaOnboardingChange} />
       <ImportantEventModal
-        blocked={!pwaOnboardingState.settled || pwaOnboardingState.open}
+        blocked={
+          !pwaOnboardingState.settled ||
+          pwaOnboardingState.open ||
+          microTourOpen
+        }
         onGoToNoticias={() => setActiveTab("noticias")}
       />
     </div>

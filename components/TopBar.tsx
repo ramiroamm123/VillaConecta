@@ -7,12 +7,14 @@ interface TopBarProps {
   isOffline: boolean;
   onOpenSinSenal: () => void;
   onOpenCuadrante: () => void;
+  onOpenMicroTour: () => void;
 }
 
 export function TopBar({
   isOffline,
   onOpenSinSenal,
   onOpenCuadrante,
+  onOpenMicroTour,
 }: TopBarProps) {
   const { user, profile, openAuthModal } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -109,6 +111,16 @@ export function TopBar({
                 aria-hidden="true"
               />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMicroTour}
+            aria-label="Abrir guía rápida de VillaConecta"
+            title="Guía rápida (Tour)"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#0B1C38] border border-slate-200/90 text-xs font-extrabold flex items-center justify-center shrink-0 transition cursor-pointer"
+          >
+            ?
           </button>
         </div>
       </div>
