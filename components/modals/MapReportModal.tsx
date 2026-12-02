@@ -400,7 +400,8 @@ export function MapReportModal({
                   1
                 </span>
                 <p className="leading-snug">
-                  <strong>Ubicación en el mapa:</strong> Usa tu GPS o toca{" "}
+                  <strong>Ubicación automática:</strong> El formulario detecta
+                  tu GPS actual al abrirse; también puedes tocar{" "}
                   <strong>Elegir en el mapa</strong> para ajustar el pin dentro
                   del contorno verde de Villa Carolina.
                 </p>

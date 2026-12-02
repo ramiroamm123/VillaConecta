@@ -15,6 +15,7 @@ import {
   belongsToMode,
   computeAggregates,
   formatWasteTypeLabel,
+  isVideoEvidenceUrl,
   normalizeMapReport,
   normalizeVote,
   resolveReportPinVisual,
@@ -2205,14 +2206,20 @@ export function MapasConectaTab({
             </div>
           )}
 
-          {/* Resolution evidence photo if uploaded */}
-          {selectedReport.resolved_image_url && (
+          {/* Resolution evidence media (video or photo) if uploaded */}
+          {selectedReport.resolved_image_url && (() => {
+            const isVideo = isVideoEvidenceUrl(
+              selectedReport.resolved_image_url
+            );
+            return (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="text-[10px] font-bold text-[#12855F] uppercase">
                   {selectedReport.report_type === "light_outage"
                     ? "Foto de evidencia de solución"
-                    : "Foto de evidencia de recolección"}{" "}
+                    : isVideo
+                      ? "Video de evidencia de recolección"
+                      : "Foto de evidencia de recolección"}{" "}
                   ({selectedAgg.confirmResolved}/{CONFIRMATIONS_TO_RESOLVE}{" "}
                   confirmaciones)
                 </div>
@@ -2237,12 +2244,22 @@ export function MapasConectaTab({
                   )}
               </div>
 
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={selectedReport.resolved_image_url}
-                alt="Evidencia de recolección o solución"
-                className="w-full max-h-44 object-cover rounded-2xl border border-emerald-200 bg-emerald-50/40"
-              />
+              {isVideo ? (
+                <video
+                  src={selectedReport.resolved_image_url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full max-h-56 object-contain rounded-2xl border border-emerald-200 bg-black"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={selectedReport.resolved_image_url}
+                  alt="Evidencia de recolección o solución"
+                  className="w-full max-h-44 object-cover rounded-2xl border border-emerald-200 bg-emerald-50/40"
+                />
+              )}
 
               {/* Community / Admin approval actions when evidence is awaiting validation */}
               {selectedReport.status === "approved" && (
@@ -2250,7 +2267,7 @@ export function MapasConectaTab({
                   <p className="text-[11px] font-semibold text-amber-950 leading-snug">
                     {selectedReport.report_type === "light_outage"
                       ? `Evidencia en validación (${selectedAgg.confirmResolved}/${CONFIRMATIONS_TO_RESOLVE}). Confirma si ya quedó solucionado.`
-                      : `Recolección en validación (${selectedAgg.confirmResolved}/${CONFIRMATIONS_TO_RESOLVE}). Si la foto confirma que ya está limpia, apruébala para marcar el punto como Resuelto.`}
+                      : `Recolección en validación (${selectedAgg.confirmResolved}/${CONFIRMATIONS_TO_RESOLVE}). Si ${isVideo ? "el video" : "la foto"} confirma que ya está limpia, apruébala para marcar el punto como Resuelto.`}
                   </p>
 
                   {isAdmin ? (
@@ -2300,7 +2317,8 @@ export function MapasConectaTab({
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* Actions for PENDING_REVIEW */}
           {selectedReport.status === "pending_review" && (

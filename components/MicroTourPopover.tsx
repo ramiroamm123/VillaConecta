@@ -9,15 +9,17 @@ import {
   CompassDirectionIcon,
   DebrisBricksIcon,
   GiftSvgIcon,
+  MailboxSvgIcon,
   MapPinSvgIcon,
   NewspaperSvgIcon,
   RecycleTriangleIcon,
   ShieldRankSvgIcon,
   SignalOffIcon,
   SirenBeaconIcon,
+  StarSvgIcon,
   StreetLampIcon,
   TrashBinLidIcon,
-  UserSvgIcon,
+  VideoCameraSvgIcon,
 } from "@/components/icons/VillaIcons";
 
 export const MICRO_TOUR_SEEN_KEY = "villaconecta_micro_tour_seen_v1";
@@ -198,7 +200,8 @@ export function MicroTourPopover({
                       <strong className="text-[#12855F]">
                         &ldquo;Canecas y Basuras&rdquo;
                       </strong>{" "}
-                      en las pestañas iluminadas arriba para cambiar de modo.
+                      arriba. En Canecas puedes filtrar pines por tipo
+                      (escombros, reciclaje, orgánico/desechos o mixto).
                     </p>
                   </div>
                 </div>
@@ -244,9 +247,9 @@ export function MicroTourPopover({
                       Abre el formulario de reporte
                     </h3>
                     <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      Ahora pulsa el botón resaltado en la esquina superior
-                      izquierda del mapa para ver cómo funciona por dentro (no
-                      necesitas cuenta para esta demostración).
+                      Pulsa el botón resaltado en el mapa para ver el formulario
+                      por dentro: al abrirse toma automáticamente tu GPS actual
+                      (no necesitas cuenta en esta demo).
                     </p>
                   </div>
                 </div>
@@ -325,10 +328,10 @@ export function MicroTourPopover({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    Al sumar puntos por reportes aprobados subes de nivel
-                    automáticamente. Junto a tu nombre{" "}
-                    <strong>solo se muestra tu rango activo actual</strong>,
-                    reemplazando siempre el anterior.
+                    Sumas <strong>+50 pts</strong> por reporte aprobado y{" "}
+                    <strong>+100 pts</strong> por recolección propia aprobada.
+                    Junto a tu nombre{" "}
+                    <strong>solo se muestra tu rango activo actual</strong>.
                   </p>
                 </div>
               </div>
@@ -369,7 +372,7 @@ export function MicroTourPopover({
               </div>
             )}
 
-            {/* STEP 4: BENEFICIOS, INGRESAR & CUADRANTE */}
+            {/* STEP 4: PUNTOS, VIDEO RECOLECCIÓN, BENEFICIOS Y BUZÓN */}
             {step === "4" && (
               <div className="space-y-2">
                 <div className="flex items-start gap-2.5">
@@ -378,23 +381,44 @@ export function MicroTourPopover({
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C38] leading-snug">
-                      Beneficios, Ingresar y Cuadrante
+                      Puntos, Recolección con Video y Buzón
                     </h3>
                     <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      En <strong>Beneficios</strong> canjeas los puntos que
-                      ganas (+50 pts por reporte aprobado) por bonos y
-                      descuentos en comercios locales de Villa Carolina, y
-                      guardas tus códigos en <strong>Mis Cupones</strong>.
+                      Canjea tus puntos en <strong>Beneficios</strong> por bonos
+                      en comercios de Villa Carolina:
                     </p>
                   </div>
                 </div>
 
+                {/* Points & Video Collection quick summary */}
+                <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-2.5 space-y-1.5 text-[11px] text-[#0B1C38] leading-snug">
+                  <div className="flex items-start gap-1.5">
+                    <StarSvgIcon className="w-3.5 h-3.5 text-[#12855F] shrink-0 mt-0.5" />
+                    <span>
+                      <strong>+50 pts</strong> por cada reporte aprobado en el
+                      mapa (alumbrado, bote o escombros).
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-1.5">
+                    <VideoCameraSvgIcon className="w-3.5 h-3.5 text-[#12855F] shrink-0 mt-0.5" />
+                    <span>
+                      <strong>+100 pts</strong> al marcar basura/escombros como{" "}
+                      <strong>&ldquo;Ya está recogida&rdquo;</strong> eligiendo{" "}
+                      <strong>&ldquo;La recogí yo&rdquo;</strong> con un{" "}
+                      <strong>video corto de prueba</strong> y pasar a{" "}
+                      <strong>Resuelto</strong>.
+                    </span>
+                  </div>
+                </div>
+
+                {/* Top-right Inbox + Emergencies quick pointer */}
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-[11px] text-slate-700 leading-snug">
                   <div className="flex items-start gap-1.5">
-                    <UserSvgIcon className="w-3.5 h-3.5 text-[#0B1C38] shrink-0 mt-0.5" />
+                    <MailboxSvgIcon className="w-3.5 h-3.5 text-[#0B1C38] shrink-0 mt-0.5" />
                     <span>
-                      <strong>Ingresar / Cuenta</strong> (arriba a la derecha):
-                      crea tu cuenta para reportar, chatear y acumular puntos.
+                      <strong>Buzón (arriba a la derecha):</strong> recibe
+                      avisos automáticos cuando te aprueban una solicitud con
+                      tus puntos ganados, o el motivo si fue rechazada.
                     </span>
                   </div>
                   <div className="flex items-start gap-1.5">
@@ -404,8 +428,8 @@ export function MicroTourPopover({
                     </span>
                     <span>
                       <strong>Cuadrante</strong> y <strong>Sin señal</strong>{" "}
-                      (barra superior): teléfonos policiales, tu GPS y mapa
-                      offline ante apagones o emergencias.
+                      (barra superior): emergencias policiales, GPS y mapa
+                      offline ante apagones.
                     </span>
                   </div>
                 </div>

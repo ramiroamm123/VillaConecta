@@ -17,6 +17,16 @@ export type CollectionValidationStatus =
   | "rejected";
 
 export const COLLECTION_REWARD_POINTS = 100;
+export const MAX_COLLECTION_VIDEO_MB = 20;
+
+export function isVideoEvidenceUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const clean = url.split(/[?#]/)[0].toLowerCase();
+  return (
+    /\.(mp4|webm|mov|m4v|3gp|ogv|ogg)$/i.test(clean) ||
+    clean.includes("collection-video")
+  );
+}
 
 export interface MapReport {
   id: string;

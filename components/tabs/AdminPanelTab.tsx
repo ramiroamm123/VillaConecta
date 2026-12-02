@@ -12,6 +12,7 @@ import {
   COLLECTION_REWARD_POINTS,
   awardCollectionPointsIfNeeded,
   awardReportPointsIfNeeded,
+  isVideoEvidenceUrl,
   normalizeMapReport,
   resolveReportPinVisual,
   updateMapReportCollection,
@@ -771,14 +772,23 @@ export function AdminPanelTab({
                   </div>
                 </div>
 
-                {rep.resolved_image_url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={rep.resolved_image_url}
-                    alt={`Evidencia de ${rep.title}`}
-                    className="w-full max-h-48 object-cover rounded-2xl border border-emerald-200 bg-emerald-50/40"
-                  />
-                )}
+                {rep.resolved_image_url &&
+                  (isVideoEvidenceUrl(rep.resolved_image_url) ? (
+                    <video
+                      src={rep.resolved_image_url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full max-h-56 object-contain rounded-2xl border border-emerald-200 bg-black"
+                    />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={rep.resolved_image_url}
+                      alt={`Evidencia de ${rep.title}`}
+                      className="w-full max-h-48 object-cover rounded-2xl border border-emerald-200 bg-emerald-50/40"
+                    />
+                  ))}
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button

@@ -6,12 +6,14 @@ import { useAuth } from "@/components/AuthProvider";
 import {
   COLLECTION_REWARD_POINTS,
   CONFIRMATIONS_TO_RESOLVE,
+  MAX_COLLECTION_VIDEO_MB,
   awardCollectionPointsIfNeeded,
   updateMapReportCollection,
   type CollectedByType,
   type MapReport,
 } from "@/lib/mapReports";
 import { ImagePickerField } from "@/components/ImagePickerField";
+import { VideoPickerField, isValidVideoFile } from "@/components/VideoPickerField";
 import { sendApprovalInboxMessage } from "@/lib/inboxMessages";
 import {
   CheckCircleSvgIcon,
@@ -61,7 +63,18 @@ export function ResolveReportModal({
 
   const isLighting = report.report_type === "light_outage";
   const isWasteCollection = !isLighting;
+  const requiresVideo = isWasteCollection && collectedBy === "self";
   const actionLabel = isLighting ? "Ya lo arreglaron" : "Ya está recogida";
+
+  const handleSelectCollectedBy = (next: CollectedByType) => {
+    if (collectedBy !== next && (file || previewUrl)) {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setFile(null);
+      setPreviewUrl("");
+    }
+    setCollectedBy(next);
+    setErrorMsg(null);
+  };
 
   const handleCloseModal = () => {
     setErrorMsg(null);
@@ -82,35 +95,72 @@ export function ResolveReportModal({
     }
     if (!file) {
       setErrorMsg(
-        isWasteCollection && collectedBy === "self"
-          ? 'La foto de prueba es obligatoria cuando eliges "La recogí yo".'
+        requiresVideo
+          ? 'Debes grabar o subir un video corto de prueba cuando eliges "La recogí yo".'
           : "Debes adjuntar una foto de evidencia para confirmar."
       );
       return;
+    }
+    if (requiresVideo) {
+      if (!isValidVideoFile(file)) {
+        setErrorMsg(
+          'Cuando eliges "La recogí yo", la evidencia debe ser un video válido (MP4, MOV o WebM).'
+        );
+        return;
+      }
+      if (file.size > MAX_COLLECTION_VIDEO_MB * 1024 * 1024) {
+        setErrorMsg(
+          `El video supera el límite de ${MAX_COLLECTION_VIDEO_MB} MB. Graba un clip corto de 5 a 10 segundos.`
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
     setErrorMsg(null);
 
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const rawExt = file.name.split(".").pop()?.toLowerCase() || "";
+      const ext = requiresVideo
+        ? rawExt && /^(mp4|webm|mov|m4v|3gp|ogv|ogg)$/.test(rawExt)
+          ? rawExt
+          : file.type === "video/webm"
+            ? "webm"
+            : file.type === "video/quicktime"
+              ? "mov"
+              : "mp4"
+        : rawExt || "jpg";
+
       const safeName = file.name
         .replace(/[^a-zA-Z0-9._-]/g, "_")
-        .slice(0, 48);
-      const filePath = `map-resolutions/${user.id}/${Date.now()}-${safeName || `fixed.${ext}`}`;
+        .slice(0, 40);
+      const filePath = requiresVideo
+        ? `map-resolutions/${user.id}/${Date.now()}-collection-video.${ext}`
+        : `map-resolutions/${user.id}/${Date.now()}-${safeName || `fixed.${ext}`}`;
+
+      const contentType = requiresVideo
+        ? file.type || (ext === "mov" ? "video/quicktime" : ext === "webm" ? "video/webm" : "video/mp4")
+        : file.type || "image/jpeg";
 
       const { error: uploadErr } = await supabase.storage
         .from(STORAGE_BUCKET)
         .upload(filePath, file, {
           cacheControl: "3600",
-          contentType: file.type || "image/jpeg",
+          contentType,
           upsert: false,
         });
 
       if (uploadErr) {
-        setErrorMsg(
-          `Error al subir foto a ${STORAGE_BUCKET}: ${uploadErr.message}`
-        );
+        const lower = (uploadErr.message ?? "").toLowerCase();
+        if (requiresVideo && (lower.includes("mime") || lower.includes("not supported"))) {
+          setErrorMsg(
+            `El bucket ${STORAGE_BUCKET} aún no permite videos (${contentType}). Ejecuta la migración de Storage en Supabase para habilitar video/mp4, video/webm y video/quicktime.`
+          );
+        } else {
+          setErrorMsg(
+            `Error al subir evidencia a ${STORAGE_BUCKET}: ${uploadErr.message}`
+          );
+        }
         return;
       }
 
@@ -192,7 +242,7 @@ export function ResolveReportModal({
           itemTitle: report.title,
           itemCategory: "Recolección aprobada",
           message: isSelfCollection
-            ? `¡Gracias por cuidar Villa Carolina! Tu recolección ("La recogí yo") fue aprobada y el punto pasó a estado Resuelto (+${COLLECTION_REWARD_POINTS} pts).`
+            ? `¡Gracias por cuidar Villa Carolina! Tu video de recolección ("La recogí yo") fue aprobado y el punto pasó a estado Resuelto (+${COLLECTION_REWARD_POINTS} pts).`
             : 'Tu evidencia de recolección ("La recogió alguien más") fue aprobada y el punto pasó a estado Resuelto (sin puntos adicionales de recolección).',
           pointsAwarded: isSelfCollection ? COLLECTION_REWARD_POINTS : 0,
         });
@@ -218,7 +268,7 @@ export function ResolveReportModal({
         }
       } else if (isWasteCollection && collectedBy === "self") {
         onResolved(
-          `Evidencia enviada (${nextConfirmations}/${CONFIRMATIONS_TO_RESOLVE}). Al aprobarse por la comunidad o el Admin, pasará a Resuelto y recibirás +${COLLECTION_REWARD_POINTS} pts.`
+          `Video de evidencia enviado (${nextConfirmations}/${CONFIRMATIONS_TO_RESOLVE}). Al aprobarse por la comunidad o el Admin, pasará a Resuelto y recibirás +${COLLECTION_REWARD_POINTS} pts.`
         );
       } else {
         onResolved(
@@ -271,10 +321,10 @@ export function ResolveReportModal({
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-950 leading-relaxed">
           {isAdmin ? (
             <span>
-              Al confirmar como <strong>[Admin]</strong> con foto, este reporte
-              pasará inmediatamente a estado <strong>Resuelto</strong>
+              Al confirmar como <strong>[Admin]</strong> con evidencia, este
+              reporte pasará inmediatamente a estado <strong>Resuelto</strong>
               {isWasteCollection
-                ? ` (y sumará +${COLLECTION_REWARD_POINTS} pts si eliges "La recogí yo").`
+                ? ` (y sumará +${COLLECTION_REWARD_POINTS} pts si eliges "La recogí yo" con video).`
                 : "."}
             </span>
           ) : (
@@ -283,8 +333,9 @@ export function ResolveReportModal({
               <strong>
                 {currentConfirmations}/{CONFIRMATIONS_TO_RESOLVE} vecinos
               </strong>
-              . Se requiere foto de prueba y aprobación de la comunidad (2
-              vecinos) o de un Admin para pasar a <strong>Resuelto</strong>.
+              . Se requiere evidencia (video para &quot;La recogí yo&quot; o
+              foto para &quot;La recogió alguien más&quot;) y aprobación de la
+              comunidad o de un Admin para pasar a <strong>Resuelto</strong>.
             </span>
           )}
         </div>
@@ -309,10 +360,7 @@ export function ResolveReportModal({
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => {
-                    setCollectedBy("self");
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => handleSelectCollectedBy("self")}
                   aria-pressed={collectedBy === "self"}
                   className={`w-full text-left rounded-2xl border p-3 transition cursor-pointer flex items-start gap-2.5 ${
                     collectedBy === "self"
@@ -342,9 +390,11 @@ export function ResolveReportModal({
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 leading-snug">
-                      Adjunta foto obligatoria de prueba. Cuando la comunidad o
-                      el Admin la aprueben, el punto pasará a{" "}
-                      <strong>Resuelto</strong> y recibirás tus puntos.
+                      Graba o adjunta un <strong>video corto obligatorio</strong>{" "}
+                      (máx. 15 s / {MAX_COLLECTION_VIDEO_MB} MB) mostrando el
+                      lugar limpio como prueba. Al aprobarse por la comunidad o
+                      el Admin, pasará a <strong>Resuelto</strong> y recibirás
+                      tus puntos.
                     </p>
                   </div>
                 </button>
@@ -352,10 +402,7 @@ export function ResolveReportModal({
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => {
-                    setCollectedBy("other");
-                    setErrorMsg(null);
-                  }}
+                  onClick={() => handleSelectCollectedBy("other")}
                   aria-pressed={collectedBy === "other"}
                   className={`w-full text-left rounded-2xl border p-3 transition cursor-pointer flex items-start gap-2.5 ${
                     collectedBy === "other"
@@ -385,8 +432,8 @@ export function ResolveReportModal({
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 leading-snug">
-                      Reporta con foto que el lugar ya quedó limpio (no asigna
-                      puntos de recolección a tu cuenta).
+                      Reporta con <strong>foto</strong> que el lugar ya quedó
+                      limpio (no asigna puntos de recolección a tu cuenta).
                     </p>
                   </div>
                 </button>
@@ -394,25 +441,48 @@ export function ResolveReportModal({
             </fieldset>
           )}
 
-          <ImagePickerField
-            label={
-              isWasteCollection
-                ? collectedBy === "self"
-                  ? "Foto de prueba obligatoria (evidencia de recolección)"
-                  : "Foto de prueba del punto limpio"
-                : "Foto de evidencia actual"
-            }
-            required
-            file={file}
-            previewUrl={previewUrl}
-            disabled={submitting}
-            onChange={(nextFile, nextPreview) => {
-              setFile(nextFile);
-              setPreviewUrl(nextPreview);
-              if (nextFile) setErrorMsg(null);
-            }}
-            onError={setErrorMsg}
-          />
+          {/* Differentiated evidence uploader: Video for "La recogí yo", Photo for "La recogió alguien más" or lighting */}
+          {requiresVideo ? (
+            <VideoPickerField
+              label="Video corto obligatorio de prueba (lugar limpio)"
+              helperText={`Graba o adjunta un video corto (máx. 15 s / ${MAX_COLLECTION_VIDEO_MB} MB; recomendado 5–10 s) mostrando el lugar limpio.`}
+              required
+              file={file}
+              previewUrl={previewUrl}
+              disabled={submitting}
+              onChange={(nextFile, nextPreview) => {
+                setFile(nextFile);
+                setPreviewUrl(nextPreview);
+                if (nextFile) setErrorMsg(null);
+              }}
+              onError={setErrorMsg}
+            />
+          ) : isWasteCollection && collectedBy === null ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-3 text-center text-[11px] text-slate-500">
+              Elige arriba <strong>&quot;La recogí yo&quot;</strong> (video
+              corto obligatorio) o{" "}
+              <strong>&quot;La recogió alguien más&quot;</strong> (foto
+              obligatoria) para adjuntar tu evidencia.
+            </div>
+          ) : (
+            <ImagePickerField
+              label={
+                isWasteCollection
+                  ? "Foto de prueba del punto limpio"
+                  : "Foto de evidencia actual"
+              }
+              required
+              file={file}
+              previewUrl={previewUrl}
+              disabled={submitting}
+              onChange={(nextFile, nextPreview) => {
+                setFile(nextFile);
+                setPreviewUrl(nextPreview);
+                if (nextFile) setErrorMsg(null);
+              }}
+              onError={setErrorMsg}
+            />
+          )}
 
           <div className="flex gap-2">
             <button
@@ -428,7 +498,9 @@ export function ResolveReportModal({
               className="flex-1 rounded-xl bg-[#18A878] hover:bg-[#12855F] disabled:opacity-50 text-white py-3 px-4 text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed"
             >
               {submitting
-                ? "Subiendo evidencia..."
+                ? requiresVideo
+                  ? "Subiendo video..."
+                  : "Subiendo evidencia..."
                 : `Confirmar "${actionLabel}"`}
             </button>
           </div>
