@@ -34,6 +34,7 @@ export type UserRole = "neighbor" | "vecino" | "admin" | string;
 export interface Profile {
   id: string;
   full_name: string | null;
+  avatar_url?: string | null;
   role: UserRole;
   points?: number;
   neighborhood_role?: string | null;
@@ -41,6 +42,20 @@ export interface Profile {
   is_muted?: boolean;
   muted_until?: string | null;
   created_at?: string;
+}
+
+export function resolveUserAvatarUrl(
+  profile: { avatar_url?: string | null } | null | undefined,
+  userMetadata?: Record<string, unknown> | null
+): string | null {
+  if (typeof profile?.avatar_url === "string" && profile.avatar_url.trim()) {
+    return profile.avatar_url.trim();
+  }
+  const metaUrl = userMetadata?.avatar_url;
+  if (typeof metaUrl === "string" && metaUrl.trim()) {
+    return metaUrl.trim();
+  }
+  return null;
 }
 
 export function isProfileMuted(
@@ -81,6 +96,7 @@ export type ChatChannelId = "general" | "parks_waste" | "civility_jac";
 export interface ChatAuthorProfile {
   id: string;
   full_name: string | null;
+  avatar_url?: string | null;
   role: UserRole;
   points?: number;
   neighborhood_role?: string | null;

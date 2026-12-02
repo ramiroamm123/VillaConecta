@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  resolveUserAvatarUrl,
   supabase,
   type NewsCategory,
   type NewsPost,
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { UserAvatar } from "@/components/UserAvatar";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
 import { RejectReasonModal } from "@/components/modals/RejectReasonModal";
@@ -198,6 +200,9 @@ export function VillaNoticiasTab() {
   const [approvedPosts, setApprovedPosts] = useState<NewsPost[]>([]);
   const [pendingPosts, setPendingPosts] = useState<NewsPost[]>([]);
   const [mySubmissions, setMySubmissions] = useState<NewsPost[]>([]);
+  const [newsAuthors, setNewsAuthors] = useState<
+    Record<string, { full_name: string | null; avatar_url: string | null; role: string }>
+  >({});
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [pendingError, setPendingError] = useState<string | null>(null);
@@ -313,6 +318,39 @@ export function VillaNoticiasTab() {
             category: normalizeCategory(p.category),
           }));
           setApprovedPosts(normalized);
+
+          const authorIds = Array.from(
+            new Set(
+              normalized
+                .map((p) => p.author_id)
+                .filter((id): id is string => Boolean(id))
+            )
+          );
+          if (authorIds.length > 0) {
+            const { data: profs } = await supabase
+              .from("profiles")
+              .select("*")
+              .in("id", authorIds);
+            if (active && Array.isArray(profs)) {
+              const nextMap: Record<
+                string,
+                { full_name: string | null; avatar_url: string | null; role: string }
+              > = {};
+              for (const row of profs as Record<string, unknown>[]) {
+                const id = String(row.id ?? "");
+                if (id) {
+                  nextMap[id] = {
+                    full_name:
+                      typeof row.full_name === "string" ? row.full_name : null,
+                    avatar_url:
+                      typeof row.avatar_url === "string" ? row.avatar_url : null,
+                    role: typeof row.role === "string" ? row.role : "neighbor",
+                  };
+                }
+              }
+              setNewsAuthors((prev) => ({ ...prev, ...nextMap }));
+            }
+          }
 
           // Active priority popup: is_popup = true (non-important, since ImportantEventModal handles is_important globally)
           const activePopup =
@@ -1154,6 +1192,32 @@ export function VillaNoticiasTab() {
                 <h3 className="text-sm font-extrabold text-[#0B1C38] leading-snug">
                   {post.title}
                 </h3>
+
+                {post.author_id && newsAuthors[post.author_id] && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <UserAvatar
+                      avatarUrl={
+                        post.author_id === user?.id
+                          ? resolveUserAvatarUrl(
+                              profile,
+                              user?.user_metadata as
+                                | Record<string, unknown>
+                                | undefined
+                            ) ?? newsAuthors[post.author_id]?.avatar_url
+                          : newsAuthors[post.author_id]?.avatar_url
+                      }
+                      name={newsAuthors[post.author_id]?.full_name ?? "Vecino"}
+                      size="xs"
+                      isAdmin={newsAuthors[post.author_id]?.role === "admin"}
+                    />
+                    <span>
+                      Por{" "}
+                      <strong className="text-[#0B1C38]">
+                        {newsAuthors[post.author_id]?.full_name || "Vecino"}
+                      </strong>
+                    </span>
+                  </div>
+                )}
 
                 {post.location && (
                   <p className="text-[11px] font-bold text-[#12855F] flex items-center gap-1">

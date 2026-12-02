@@ -1,17 +1,42 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
-import { isProfileMuted, supabase } from "@/lib/supabase";
+import { useEffect, useRef, useState } from "react";
+import {
+  isProfileMuted,
+  resolveUserAvatarUrl,
+  supabase,
+} from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { PushNotificationButton } from "@/components/PushNotificationButton";
+import { UserAvatar } from "@/components/UserAvatar";
+import { compressAvatarImage } from "@/lib/imageCompression";
 import { resolveNeighborRank } from "@/lib/gamification";
 import {
+  CameraSvgIcon,
+  GalleryImageSvgIcon,
   KeySvgIcon,
   NeighborRankIcon,
   StarSvgIcon,
+  TrashBinLidIcon,
   VolumeOffSvgIcon,
 } from "@/components/icons/VillaIcons";
+
+const STORAGE_BUCKET = "villaconecta-media";
+
+function extractAvatarStoragePath(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = url.slice(idx + marker.length).split("?")[0];
+  if (!rawPath) return null;
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
 
 type AuthMode =
   | "login"
@@ -53,13 +78,121 @@ export function AuthModal() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
+  const avatarCameraRef = useRef<HTMLInputElement | null>(null);
+  const avatarGalleryRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!authModalOpen) return;
     const t = window.setTimeout(() => setNowMs(Date.now()), 0);
     return () => window.clearTimeout(t);
   }, [authModalOpen]);
+
+  const currentAvatarUrl = resolveUserAvatarUrl(
+    profile,
+    user?.user_metadata as Record<string, unknown> | undefined
+  );
+
+  const handleAvatarFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const rawFile = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    if (!rawFile || !user) return;
+
+    setAvatarBusy(true);
+    setErrorMsg(null);
+    setAvatarNotice(null);
+
+    try {
+      const previousPath = extractAvatarStoragePath(currentAvatarUrl);
+      const compressed = await compressAvatarImage(rawFile, 256, 0.82);
+      const filePath = `avatars/${user.id}/${Date.now()}-avatar.jpg`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(filePath, compressed, {
+          cacheControl: "3600",
+          contentType: "image/jpeg",
+          upsert: false,
+        });
+
+      if (uploadErr) {
+        setErrorMsg(`No se pudo subir tu foto de perfil: ${uploadErr.message}`);
+        return;
+      }
+
+      const { data: pubData } = supabase.storage
+        .from(STORAGE_BUCKET)
+        .getPublicUrl(filePath);
+      const nextUrl = pubData.publicUrl;
+
+      const { error: profErr } = await supabase
+        .from("profiles")
+        .update({ avatar_url: nextUrl })
+        .eq("id", user.id);
+
+      // Always mirror in user_metadata as fallback if profiles.avatar_url isn't migrated yet
+      await supabase.auth.updateUser({
+        data: { avatar_url: nextUrl },
+      });
+
+      if (
+        profErr &&
+        !profErr.message.toLowerCase().includes("avatar_url") &&
+        profErr.code !== "PGRST204"
+      ) {
+        setErrorMsg(`No se pudo guardar en tu perfil: ${profErr.message}`);
+        return;
+      }
+
+      if (previousPath) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([previousPath])
+          .catch(() => undefined);
+      }
+
+      await refreshProfile();
+      setAvatarNotice("Foto de perfil actualizada.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!user || !currentAvatarUrl) return;
+    setAvatarBusy(true);
+    setErrorMsg(null);
+    setAvatarNotice(null);
+
+    try {
+      const previousPath = extractAvatarStoragePath(currentAvatarUrl);
+
+      await supabase
+        .from("profiles")
+        .update({ avatar_url: null })
+        .eq("id", user.id);
+
+      await supabase.auth.updateUser({
+        data: { avatar_url: null },
+      });
+
+      if (previousPath) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([previousPath])
+          .catch(() => undefined);
+      }
+
+      await refreshProfile();
+      setAvatarNotice("Foto de perfil eliminada. Se mostrarán tus iniciales.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   if (!authModalOpen) return null;
 
@@ -715,38 +848,123 @@ export function AuthModal() {
                 </div>
               )}
 
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span className="text-sm font-extrabold text-[#0B1C38] truncate">
-                      {displayName}
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                {/* Profile photo + Name & Points */}
+                <div className="flex items-center gap-3">
+                  <UserAvatar
+                    avatarUrl={currentAvatarUrl}
+                    name={displayName}
+                    size="lg"
+                    isAdmin={isAdmin}
+                    className="shadow-xs"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="text-sm font-extrabold text-[#0B1C38] truncate">
+                          {displayName}
+                        </span>
+                        {isAdmin && (
+                          <span className="rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-extrabold shrink-0">
+                            [Admin]
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0B1C38] shrink-0">
+                        <StarSvgIcon className="w-3.5 h-3.5 text-amber-500" />
+                        <span>{userPoints} pts</span>
+                      </span>
+                    </div>
+
+                    {/* Single active Neighbor Role Badge */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${neighborRank.badgeClass}`}
+                      >
+                        <NeighborRankIcon
+                          rankId={neighborRank.id}
+                          className="w-3.5 h-3.5 shrink-0"
+                        />
+                        <span>{neighborRank.label}</span>
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 break-all">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Optional profile photo actions (Camera / Gallery / Remove) */}
+                <div className="rounded-xl bg-white border border-slate-200/80 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#0B1C38]">
+                      Foto de perfil{" "}
+                      <span className="font-medium text-slate-400">
+                        (opcional)
+                      </span>
                     </span>
-                    {isAdmin && (
-                      <span className="rounded-full bg-[#0B1C38] text-white px-2 py-0.5 text-[10px] font-extrabold shrink-0">
-                        [Admin]
+                    {avatarBusy && (
+                      <span className="text-[10px] font-bold text-[#12855F]">
+                        Guardando...
                       </span>
                     )}
                   </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0B1C38] shrink-0">
-                    <StarSvgIcon className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{userPoints} pts</span>
-                  </span>
-                </div>
 
-                {/* Single active Neighbor Role Badge */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${neighborRank.badgeClass}`}
-                  >
-                    <NeighborRankIcon
-                      rankId={neighborRank.id}
-                      className="w-3.5 h-3.5 shrink-0"
-                    />
-                    <span>{neighborRank.label}</span>
-                  </span>
-                </div>
+                  <input
+                    ref={avatarCameraRef}
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    onChange={(e) => void handleAvatarFileSelected(e)}
+                    className="hidden"
+                  />
+                  <input
+                    ref={avatarGalleryRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleAvatarFileSelected(e)}
+                    className="hidden"
+                  />
 
-                <p className="text-xs text-slate-500 break-all">{user.email}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={avatarBusy}
+                      onClick={() => avatarCameraRef.current?.click()}
+                      className="rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-[#0B1C38] px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <CameraSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>Cámara</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={avatarBusy}
+                      onClick={() => avatarGalleryRef.current?.click()}
+                      className="rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-[#0B1C38] px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <GalleryImageSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{currentAvatarUrl ? "Cambiar foto" : "Galería"}</span>
+                    </button>
+                    {currentAvatarUrl && (
+                      <button
+                        type="button"
+                        disabled={avatarBusy}
+                        onClick={() => void handleRemoveAvatar()}
+                        className="rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 text-red-700 px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <TrashBinLidIcon className="w-3 h-3 shrink-0" />
+                        <span>Quitar foto</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {avatarNotice && (
+                    <p className="text-[10.5px] font-bold text-[#12855F]">
+                      ✓ {avatarNotice}
+                    </p>
+                  )}
+                </div>
 
                 {/* Progress bar toward next neighbor rank */}
                 <div className="rounded-xl bg-white border border-slate-200/80 p-3 space-y-1.5">

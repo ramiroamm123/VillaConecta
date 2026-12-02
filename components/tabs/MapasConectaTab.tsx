@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, resolveUserAvatarUrl } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   COLLECTION_REWARD_POINTS,
   CONFIRMATIONS_TO_RESOLVE,
@@ -149,6 +150,9 @@ export function MapasConectaTab({
 
   const [reports, setReports] = useState<MapReport[]>([]);
   const [votes, setVotes] = useState<MapReportVote[]>([]);
+  const [reportAuthors, setReportAuthors] = useState<
+    Record<string, { full_name: string | null; avatar_url: string | null; role: string }>
+  >({});
   const [osmTrashCans, setOsmTrashCans] = useState<OsmTrashCan[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -249,6 +253,39 @@ export function MapasConectaTab({
             unknown
           >[]).map(normalizeMapReport);
           setReports(normalized);
+
+          const authorIds = Array.from(
+            new Set(
+              normalized
+                .flatMap((r) => [r.author_id, r.collected_by_user_id])
+                .filter((id): id is string => Boolean(id))
+            )
+          );
+          if (authorIds.length > 0) {
+            const { data: authorsData } = await supabase
+              .from("profiles")
+              .select("*")
+              .in("id", authorIds);
+            if (active && Array.isArray(authorsData)) {
+              const nextAuthors: Record<
+                string,
+                { full_name: string | null; avatar_url: string | null; role: string }
+              > = {};
+              for (const row of authorsData as Record<string, unknown>[]) {
+                const id = String(row.id ?? "");
+                if (id) {
+                  nextAuthors[id] = {
+                    full_name:
+                      typeof row.full_name === "string" ? row.full_name : null,
+                    avatar_url:
+                      typeof row.avatar_url === "string" ? row.avatar_url : null,
+                    role: typeof row.role === "string" ? row.role : "neighbor",
+                  };
+                }
+              }
+              setReportAuthors(nextAuthors);
+            }
+          }
         }
 
         if (!votesRes.error && Array.isArray(votesRes.data)) {
@@ -1309,12 +1346,12 @@ export function MapasConectaTab({
         </span>
       </div>
 
-      {/* Horizontal waste-type filter chips (only in "Canecas y Basuras") */}
+      {/* Adaptive wrapped waste-type filter chips (only in "Canecas y Basuras") */}
       {mapMode === "residuos" && (
         <div
           role="group"
           aria-label="Filtrar pines de Canecas y Basuras por tipo"
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
         >
           {(
             [
@@ -1361,7 +1398,7 @@ export function MapasConectaTab({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setWasteTypeFilter(chip.id)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-bold border whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`rounded-full px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold border whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
                   active
                     ? `${activeStyles} shadow-xs`
                     : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
@@ -2101,6 +2138,37 @@ export function MapasConectaTab({
                   {selectedReport.lng.toFixed(5)}
                 </span>
               </p>
+              {selectedReport.author_id && (
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <UserAvatar
+                    avatarUrl={
+                      selectedReport.author_id === user?.id
+                        ? resolveUserAvatarUrl(
+                            profile,
+                            user?.user_metadata as
+                              | Record<string, unknown>
+                              | undefined
+                          ) ?? reportAuthors[selectedReport.author_id]?.avatar_url
+                        : reportAuthors[selectedReport.author_id]?.avatar_url
+                    }
+                    name={
+                      reportAuthors[selectedReport.author_id]?.full_name ??
+                      "Vecino"
+                    }
+                    size="xs"
+                    isAdmin={
+                      reportAuthors[selectedReport.author_id]?.role === "admin"
+                    }
+                  />
+                  <span>
+                    Por{" "}
+                    <strong className="text-[#0B1C38]">
+                      {reportAuthors[selectedReport.author_id]?.full_name ||
+                        "Vecino"}
+                    </strong>
+                  </span>
+                </div>
+              )}
               </div>
             </div>
 

@@ -4,12 +4,14 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   isProfileMuted,
+  resolveUserAvatarUrl,
   supabase,
   type ChatAuthorProfile,
   type ChatChannelId,
   type ChatMessage,
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { UserAvatar } from "@/components/UserAvatar";
 import { compressImage, formatFileSize } from "@/lib/imageCompression";
 import { resolveNeighborRank } from "@/lib/gamification";
 import {
@@ -873,9 +875,25 @@ export function VeciConectaTab() {
                         : "bg-white text-[#0B1C38] border-slate-200 rounded-bl-md"
                     }`}
                   >
-                    {/* Author header + Neighbor Role badge + [Admin] badge + Moderation button */}
+                    {/* Author header + Avatar + Neighbor Role badge + [Admin] badge + Moderation button */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <UserAvatar
+                          avatarUrl={
+                            isOwn
+                              ? resolveUserAvatarUrl(
+                                  profile,
+                                  user?.user_metadata as
+                                    | Record<string, unknown>
+                                    | undefined
+                                ) ?? author?.avatar_url
+                              : author?.avatar_url
+                          }
+                          name={authorName}
+                          size="xs"
+                          isAdmin={authorIsAdmin}
+                          darkSurface={isOwn}
+                        />
                         <span
                           className={`text-[11px] font-extrabold truncate ${
                             isOwn ? "text-emerald-300" : "text-[#0B1C38]"

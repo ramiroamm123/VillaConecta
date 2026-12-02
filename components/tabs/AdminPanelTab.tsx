@@ -7,6 +7,7 @@ import {
   type NewsPost,
 } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   COLLECTION_REWARD_POINTS,
   awardCollectionPointsIfNeeded,
@@ -98,7 +99,9 @@ export function AdminPanelTab({
   const [pendingMapReports, setPendingMapReports] = useState<MapReport[]>([]);
   const [pendingCollections, setPendingCollections] = useState<MapReport[]>([]);
   const [pendingNews, setPendingNews] = useState<NewsPost[]>([]);
-  const [authorNames, setAuthorNames] = useState<Record<string, string>>({});
+  const [authorProfiles, setAuthorProfiles] = useState<
+    Record<string, { full_name: string; avatar_url: string | null; role: string }>
+  >({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] =
@@ -167,20 +170,28 @@ export function AdminPanelTab({
       if (authorIds.length > 0) {
         const { data: profilesData } = await supabase
           .from("profiles")
-          .select("id, full_name")
+          .select("*")
           .in("id", authorIds);
 
-        const nextNames: Record<string, string> = {};
-        for (const row of profilesData ?? []) {
+        const nextProfiles: Record<
+          string,
+          { full_name: string; avatar_url: string | null; role: string }
+        > = {};
+        for (const row of (profilesData ?? []) as Record<string, unknown>[]) {
           const id = String(row.id ?? "");
           if (id) {
-            nextNames[id] =
-              typeof row.full_name === "string" && row.full_name.trim()
-                ? row.full_name.trim()
-                : "Vecino";
+            nextProfiles[id] = {
+              full_name:
+                typeof row.full_name === "string" && row.full_name.trim()
+                  ? row.full_name.trim()
+                  : "Vecino",
+              avatar_url:
+                typeof row.avatar_url === "string" ? row.avatar_url : null,
+              role: typeof row.role === "string" ? row.role : "neighbor",
+            };
           }
         }
-        setAuthorNames(nextNames);
+        setAuthorProfiles(nextProfiles);
       }
     } finally {
       setLoading(false);
@@ -589,9 +600,10 @@ export function AdminPanelTab({
           {pendingMapReports.map((rep) => {
             const visual = resolveReportPinVisual(rep);
             const busy = busyKey === `map-${rep.id}`;
-            const authorLabel = rep.author_id
-              ? authorNames[rep.author_id] ?? "Vecino"
-              : "Vecino";
+            const authorProf = rep.author_id
+              ? authorProfiles[rep.author_id]
+              : undefined;
+            const authorLabel = authorProf?.full_name ?? "Vecino";
 
             return (
               <article
@@ -628,13 +640,21 @@ export function AdminPanelTab({
                       <h3 className="text-sm font-extrabold text-[#0B1C38] mt-1 leading-snug">
                         {rep.title}
                       </h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Por <strong className="text-[#0B1C38]">{authorLabel}</strong>{" "}
-                        ·{" "}
-                        <span className="font-mono text-[10px]">
-                          {rep.lat.toFixed(5)}, {rep.lng.toFixed(5)}
+                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500 mt-1">
+                        <UserAvatar
+                          avatarUrl={authorProf?.avatar_url}
+                          name={authorLabel}
+                          size="xs"
+                          isAdmin={authorProf?.role === "admin"}
+                        />
+                        <span>
+                          Por <strong className="text-[#0B1C38]">{authorLabel}</strong>{" "}
+                          ·{" "}
+                          <span className="font-mono text-[10px]">
+                            {rep.lat.toFixed(5)}, {rep.lng.toFixed(5)}
+                          </span>
                         </span>
-                      </p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -697,9 +717,10 @@ export function AdminPanelTab({
             const visual = resolveReportPinVisual(rep);
             const busy = busyKey === `col-${rep.id}`;
             const collectorId = rep.collected_by_user_id ?? rep.author_id;
-            const collectorLabel = collectorId
-              ? authorNames[collectorId] ?? "Vecino"
-              : "Vecino";
+            const collectorProf = collectorId
+              ? authorProfiles[collectorId]
+              : undefined;
+            const collectorLabel = collectorProf?.full_name ?? "Vecino";
 
             return (
               <article
@@ -734,13 +755,19 @@ export function AdminPanelTab({
                     <h3 className="text-sm font-extrabold text-[#0B1C38] mt-1 leading-snug">
                       {rep.title}
                     </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5 inline-flex items-center gap-1">
+                    <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                      <UserAvatar
+                        avatarUrl={collectorProf?.avatar_url}
+                        name={collectorLabel}
+                        size="xs"
+                        isAdmin={collectorProf?.role === "admin"}
+                      />
                       <MapPinSvgIcon className="w-3 h-3 shrink-0 text-[#12855F]" />
                       <span>
                         Evidencia por <strong className="text-[#0B1C38]">{collectorLabel}</strong>{" "}
                         · {visual.label}
                       </span>
-                    </p>
+                    </div>
                   </div>
                 </div>
 
@@ -794,9 +821,10 @@ export function AdminPanelTab({
           </h2>
           {pendingNews.map((post) => {
             const busy = busyKey === `news-${post.id}`;
-            const authorLabel = post.author_id
-              ? authorNames[post.author_id] ?? "Vecino"
-              : "Vecino";
+            const authorProf = post.author_id
+              ? authorProfiles[post.author_id]
+              : undefined;
+            const authorLabel = authorProf?.full_name ?? "Vecino";
 
             return (
               <article
@@ -819,11 +847,19 @@ export function AdminPanelTab({
                     <h3 className="text-sm font-extrabold text-[#0B1C38] mt-1 leading-snug">
                       {post.title}
                     </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enviado por{" "}
-                      <strong className="text-[#0B1C38]">{authorLabel}</strong>
-                      {post.location ? ` · ${post.location}` : ""}
-                    </p>
+                    <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                      <UserAvatar
+                        avatarUrl={authorProf?.avatar_url}
+                        name={authorLabel}
+                        size="xs"
+                        isAdmin={authorProf?.role === "admin"}
+                      />
+                      <span>
+                        Enviado por{" "}
+                        <strong className="text-[#0B1C38]">{authorLabel}</strong>
+                        {post.location ? ` · ${post.location}` : ""}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

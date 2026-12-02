@@ -386,7 +386,7 @@ function VillaConectaShell() {
         onOpenMicroTour={openMicroTourFromStart}
       />
 
-      <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-20 pb-24">
+      <main className="flex-1 w-full max-w-lg mx-auto px-3 pt-[100px] sm:pt-20 pb-24">
         {/* Live Realtime top banner when a new VillaNoticias event is published */}
         <NewEventRealtimeBanner
           onGoToNoticias={() => setActiveTab("noticias")}
