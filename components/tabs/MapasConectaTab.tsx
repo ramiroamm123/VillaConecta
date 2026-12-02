@@ -2,7 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, resolveUserAvatarUrl } from "@/lib/supabase";
+import {
+  fetchPublicProfilesByIds,
+  resolveUserAvatarUrl,
+  supabase,
+} from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { UserAvatar } from "@/components/UserAvatar";
 import {
@@ -263,26 +267,18 @@ export function MapasConectaTab({
             )
           );
           if (authorIds.length > 0) {
-            const { data: authorsData } = await supabase
-              .from("profiles")
-              .select("*")
-              .in("id", authorIds);
-            if (active && Array.isArray(authorsData)) {
+            const fetched = await fetchPublicProfilesByIds(authorIds);
+            if (active && Object.keys(fetched).length > 0) {
               const nextAuthors: Record<
                 string,
                 { full_name: string | null; avatar_url: string | null; role: string }
               > = {};
-              for (const row of authorsData as Record<string, unknown>[]) {
-                const id = String(row.id ?? "");
-                if (id) {
-                  nextAuthors[id] = {
-                    full_name:
-                      typeof row.full_name === "string" ? row.full_name : null,
-                    avatar_url:
-                      typeof row.avatar_url === "string" ? row.avatar_url : null,
-                    role: typeof row.role === "string" ? row.role : "neighbor",
-                  };
-                }
+              for (const [id, prof] of Object.entries(fetched)) {
+                nextAuthors[id] = {
+                  full_name: prof.full_name,
+                  avatar_url: prof.avatar_url ?? null,
+                  role: prof.role,
+                };
               }
               setReportAuthors(nextAuthors);
             }

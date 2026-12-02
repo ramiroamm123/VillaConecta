@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  fetchPublicProfilesByIds,
   isProfileMuted,
   resolveUserAvatarUrl,
   supabase,
@@ -92,6 +93,10 @@ function normalizeMessage(
     id: String(row.id ?? ""),
     channel,
     author_id: String(row.author_id ?? row.user_id ?? ""),
+    author_name:
+      typeof row.author_name === "string" && row.author_name.trim()
+        ? row.author_name.trim()
+        : null,
     content: String(row.content ?? row.message ?? row.body ?? ""),
     image_url:
       typeof row.image_url === "string"
@@ -180,11 +185,20 @@ export function VeciConectaTab() {
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const authorsMapRef = useRef(authorsMap);
   useEffect(() => {
     authorsMapRef.current = authorsMap;
   }, [authorsMap]);
+
+  const scrollToBottom = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  }, []);
 
   const activeChannel =
     CHANNELS.find((c) => c.id === activeChannelId) ?? CHANNELS[0];
@@ -211,15 +225,9 @@ export function VeciConectaTab() {
     async (authorId: string, forceRefresh = false) => {
       if (!authorId) return;
       if (!forceRefresh && authorsMapRef.current[authorId]) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", authorId)
-        .maybeSingle();
-
-      if (data) {
-        const prof = data as ChatAuthorProfile;
-        setAuthorsMap((prev) => ({ ...prev, [prof.id]: prof }));
+      const fetched = await fetchPublicProfilesByIds([authorId]);
+      if (fetched[authorId]) {
+        setAuthorsMap((prev) => ({ ...prev, ...fetched }));
       }
     },
     []
@@ -263,18 +271,11 @@ export function VeciConectaTab() {
         );
 
         if (uniqueAuthorIds.length > 0) {
-          const { data: profilesData } = await supabase
-            .from("profiles")
-            .select("*")
-            .in("id", uniqueAuthorIds);
+          const nextMap = await fetchPublicProfilesByIds(uniqueAuthorIds);
 
           if (!active) return;
 
-          if (Array.isArray(profilesData)) {
-            const nextMap: Record<string, ChatAuthorProfile> = {};
-            for (const p of profilesData as ChatAuthorProfile[]) {
-              nextMap[p.id] = p;
-            }
+          if (Object.keys(nextMap).length > 0) {
             setAuthorsMap((prev) => ({ ...prev, ...nextMap }));
           }
         }
@@ -380,10 +381,11 @@ export function VeciConectaTab() {
     };
   }, [user, activeChannelId, fetchMissingAuthor]);
 
-  // Scroll smoothly to bottom when messages arrive or channel changes
+  // Scroll chat container cleanly to bottom when messages load, arrive, or channel changes
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, activeChannelId]);
+    if (loadingMessages) return;
+    scrollToBottom();
+  }, [messages.length, loadingMessages, activeChannelId, scrollToBottom]);
 
   const userIsMuted = useMemo(
     () => (nowMs > 0 ? isProfileMuted(profile, nowMs) : false),
@@ -516,6 +518,7 @@ export function VeciConectaTab() {
             [user.id]: {
               id: user.id,
               full_name: profile.full_name,
+              avatar_url: profile.avatar_url ?? null,
               role: profile.role,
               points: profile.points ?? 0,
               neighborhood_role: profile.neighborhood_role ?? null,
@@ -803,7 +806,10 @@ export function VeciConectaTab() {
 
       {/* Messages feed container */}
       <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs flex flex-col overflow-hidden">
-        <div className="h-[360px] sm:h-[400px] overflow-y-auto p-3.5 space-y-3 bg-[#f7fafb]">
+        <div
+          ref={messagesContainerRef}
+          className="h-[380px] sm:h-[420px] overflow-y-auto overscroll-contain px-3.5 pt-3.5 pb-6 space-y-3 bg-[#f7fafb]"
+        >
           {loadingMessages && (
             <div className="h-full flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
               <span className="w-5 h-5 rounded-full border-2 border-[#18A878] border-t-transparent animate-spin" />
@@ -842,6 +848,7 @@ export function VeciConectaTab() {
               const author = authorsMap[msg.author_id];
               const authorName =
                 author?.full_name ||
+                msg.author_name ||
                 (isOwn
                   ? profile?.full_name ||
                     (user.user_metadata?.full_name as string | undefined) ||
@@ -980,6 +987,7 @@ export function VeciConectaTab() {
                           src={msg.image_url}
                           alt="Imagen compartida en VeciConecta"
                           loading="lazy"
+                          onLoad={scrollToBottom}
                           className="w-full max-h-52 object-cover bg-slate-100"
                         />
                       </button>
@@ -989,7 +997,7 @@ export function VeciConectaTab() {
               );
             })}
 
-          <div ref={messagesEndRef} />
+          <div ref={messagesEndRef} className="h-2 shrink-0" />
         </div>
 
         {/* Muted alert OR Active Composer */}

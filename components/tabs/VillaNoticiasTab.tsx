@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  fetchPublicProfilesByIds,
   resolveUserAvatarUrl,
   supabase,
   type NewsCategory,
@@ -327,26 +328,18 @@ export function VillaNoticiasTab() {
             )
           );
           if (authorIds.length > 0) {
-            const { data: profs } = await supabase
-              .from("profiles")
-              .select("*")
-              .in("id", authorIds);
-            if (active && Array.isArray(profs)) {
+            const fetched = await fetchPublicProfilesByIds(authorIds);
+            if (active && Object.keys(fetched).length > 0) {
               const nextMap: Record<
                 string,
                 { full_name: string | null; avatar_url: string | null; role: string }
               > = {};
-              for (const row of profs as Record<string, unknown>[]) {
-                const id = String(row.id ?? "");
-                if (id) {
-                  nextMap[id] = {
-                    full_name:
-                      typeof row.full_name === "string" ? row.full_name : null,
-                    avatar_url:
-                      typeof row.avatar_url === "string" ? row.avatar_url : null,
-                    role: typeof row.role === "string" ? row.role : "neighbor",
-                  };
-                }
+              for (const [id, prof] of Object.entries(fetched)) {
+                nextMap[id] = {
+                  full_name: prof.full_name,
+                  avatar_url: prof.avatar_url ?? null,
+                  role: prof.role,
+                };
               }
               setNewsAuthors((prev) => ({ ...prev, ...nextMap }));
             }
