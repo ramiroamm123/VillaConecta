@@ -1,4 +1,6 @@
-const CACHE_NAME = "villaconecta-v3";
+const CACHE_NAME = "villaconecta-v4";
+const TILE_CACHE_NAME = "villaconecta-osm-tiles-v1";
+
 const PRECACHE_URLS = [
   "/",
   "/manifest.json",
@@ -9,6 +11,126 @@ const PRECACHE_URLS = [
   "/icons/icon-512x512.png",
   "/icons/apple-touch-icon.png",
 ];
+
+// Villa Carolina (Barranquilla) bounding box with comfortable margin for offline map tiles
+const VILLA_TILE_BOUNDS = {
+  south: 11.0155,
+  north: 11.0275,
+  west: -74.823,
+  east: -74.8075,
+};
+const VILLA_TILE_ZOOMS = [15, 16, 17];
+
+// Clean 256x256 fallback tile (never shows broken-image icon when a tile isn't cached offline)
+const FALLBACK_TILE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="#eef4f6"/><path d="M 64 0 V 256 M 128 0 V 256 M 192 0 V 256 M 0 64 H 256 M 0 128 H 256 M 0 192 H 256" stroke="#dde7ec" stroke-width="1"/></svg>`;
+
+function createFallbackTileResponse() {
+  return new Response(FALLBACK_TILE_SVG, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function lngToTileX(lng, zoom) {
+  return Math.floor(((lng + 180) / 360) * Math.pow(2, zoom));
+}
+
+function latToTileY(lat, zoom) {
+  const rad = (lat * Math.PI) / 180;
+  return Math.floor(
+    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) *
+      Math.pow(2, zoom)
+  );
+}
+
+function buildVillaCarolinaTileUrls() {
+  const urls = [];
+  for (const z of VILLA_TILE_ZOOMS) {
+    const xMin = lngToTileX(VILLA_TILE_BOUNDS.west, z);
+    const xMax = lngToTileX(VILLA_TILE_BOUNDS.east, z);
+    const yMin = latToTileY(VILLA_TILE_BOUNDS.north, z);
+    const yMax = latToTileY(VILLA_TILE_BOUNDS.south, z);
+
+    for (let x = xMin; x <= xMax; x += 1) {
+      for (let y = yMin; y <= yMax; y += 1) {
+        urls.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
+      }
+    }
+  }
+  return urls;
+}
+
+function isOsmTileRequest(url) {
+  return (
+    (url.hostname === "tile.openstreetmap.org" ||
+      url.hostname.endsWith(".tile.openstreetmap.org")) &&
+    /^\/\d+\/\d+\/\d+\.png$/i.test(url.pathname)
+  );
+}
+
+function canonicalTileUrl(url) {
+  return `https://tile.openstreetmap.org${url.pathname}`;
+}
+
+let precachingTilesPromise = null;
+
+async function precacheVillaCarolinaTiles() {
+  if (precachingTilesPromise) return precachingTilesPromise;
+
+  precachingTilesPromise = (async () => {
+    try {
+      const cache = await caches.open(TILE_CACHE_NAME);
+      const urls = buildVillaCarolinaTileUrls();
+      const missing = [];
+
+      for (const tileUrl of urls) {
+        const existing = await cache.match(tileUrl);
+        if (!existing) {
+          missing.push(tileUrl);
+        }
+      }
+
+      if (missing.length === 0) return;
+
+      // Gentle batched downloads (4 at a time) so background precache stays lightweight (~1.5-2.5 MB total)
+      const batchSize = 4;
+      for (let i = 0; i < missing.length; i += batchSize) {
+        const batch = missing.slice(i, i + batchSize);
+        await Promise.all(
+          batch.map(async (tileUrl) => {
+            try {
+              const res = await fetch(tileUrl, { mode: "cors" });
+              if (res && (res.ok || res.type === "opaque")) {
+                await cache.put(tileUrl, res.clone());
+              }
+            } catch {
+              try {
+                const opaqueRes = await fetch(tileUrl, { mode: "no-cors" });
+                if (opaqueRes) {
+                  await cache.put(tileUrl, opaqueRes.clone());
+                }
+              } catch {
+                // Ignore individual tile fetch failures while offline/flaky
+              }
+            }
+          })
+        );
+        if (i + batchSize < missing.length) {
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      }
+    } catch {
+      // Ignore cache quota or network errors
+    } finally {
+      precachingTilesPromise = null;
+    }
+  })();
+
+  return precachingTilesPromise;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,12 +148,19 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key !== CACHE_NAME && key !== TILE_CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data && data.type === "PRECACHE_VILLA_TILES") {
+    event.waitUntil(precacheVillaCarolinaTiles());
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -40,6 +169,32 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // OpenStreetMap tiles: CacheFirst with canonical URL key + clean SVG fallback offline
+  if (isOsmTileRequest(url)) {
+    const cacheKey = canonicalTileUrl(url);
+    event.respondWith(
+      caches.open(TILE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          return cached;
+        }
+
+        try {
+          const networkRes = await fetch(request);
+          if (networkRes && (networkRes.ok || networkRes.type === "opaque")) {
+            cache.put(cacheKey, networkRes.clone()).catch(() => undefined);
+            return networkRes;
+          }
+          return createFallbackTileResponse();
+        } catch {
+          return createFallbackTileResponse();
+        }
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   // Never cache dynamic API routes
